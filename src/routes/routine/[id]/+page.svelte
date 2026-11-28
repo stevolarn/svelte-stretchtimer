@@ -797,17 +797,6 @@
 					/>
 				</div>
 
-				<div class="field">
-					<label for="stretch-load">Load <span class="muted">(optional)</span></label>
-					<input
-						id="stretch-load"
-						type="text"
-						value={s.load ?? ''}
-						oninput={(e) => setLoad(s, e.currentTarget.value)}
-						placeholder="e.g. red band, 1 kg"
-						maxlength="60"
-					/>
-				</div>
 			{:else}
 				<div class="option-row sheet-duration">
 					<div class="option-copy">
@@ -817,6 +806,17 @@
 					<Stepper bind:value={s.durationSeconds} min={5} max={600} step={5} label="Time" format={durationText} onchange={saveAll} />
 				</div>
 			{/if}
+			<div class="field">
+				<label for="stretch-load">Load <span class="muted">(optional)</span></label>
+				<input
+					id="stretch-load"
+					type="text"
+					value={s.load ?? ''}
+					oninput={(e) => setLoad(s, e.currentTarget.value)}
+					placeholder="e.g. red band, 1 kg"
+					maxlength="60"
+				/>
+			</div>
 
 			<div class="field">
 				<span class="flabel">

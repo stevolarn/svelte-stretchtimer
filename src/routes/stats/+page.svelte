@@ -15,6 +15,7 @@
 	import { checkScore, daysPractised, functionChange, MEANINGFUL_CHANGE, trackedActivities } from '$lib/recovery';
 	import type { PainArea } from '$lib/types';
 	import { entryAreaScore } from '$lib/painSpots';
+	import { causeEffects, helpedEffects, loadHistories, practiceEffect } from '$lib/insights';
 	import PainNow from '$lib/components/PainNow.svelte';
 	import WarningSigns from '$lib/components/WarningSigns.svelte';
 
@@ -30,6 +31,11 @@
 	let showSigns = $state(false);
 	const totals = $derived(sessionTotals(sessions));
 	const recent = $derived(sessions.slice(-10).reverse());
+	const practiceFx = $derived(practiceEffect(painLog, streak.completedDates, today));
+	const causeFx = $derived(causeEffects(painLog, today).slice(0, 2));
+	const helpedFx = $derived(helpedEffects(painLog, today).slice(0, 2));
+	const loads = $derived(loadHistories(sessions, painLog, today).slice(0, 8));
+
 	const doneToday = $derived(streak.completedDates.includes(today));
 	const habitDays = $derived(practiceDays(streak));
 	const habitPct = $derived(Math.min(100, Math.round((habitDays / HABIT_DAYS) * 100)));
@@ -262,6 +268,61 @@
 				</li>
 			{/each}
 		</ul>
+	</section>
+{/if}
+
+{#if sessions.length > 0}
+	<section class="card">
+		<h2 class="cal-title">Load progress</h2>
+		{#if loads.length === 0}
+			<p class="muted small">Set a load on an exercise in the routine editor (e.g. 2 kg, red band) and each session’s load is tracked here.</p>
+		{:else}
+			<ul class="load-list">
+				{#each loads as h (h.name)}
+					{@const cur = h.steps[h.steps.length - 1]}
+					<li>
+						<strong>{h.name}</strong>
+						<span class="small load-steps">
+							{#each h.steps as st, i (i)}{#if i > 0}<span class="muted">&nbsp;→ </span>{/if}<span class:current={i === h.steps.length - 1} title="from {shortDate(st.from)}">{st.load}</span>{/each}
+						</span>
+						<span class="muted small">
+							{cur.sessions} {cur.sessions === 1 ? 'session' : 'sessions'} at {cur.load} since {shortDate(cur.from)}{#if h.pain}&nbsp;· pain avg {h.pain.first.toFixed(1)} on {h.steps[0].load}, {h.pain.now.toFixed(1)} now{/if}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
+
+{#if settings.painTracking}
+	<section class="card">
+		<h2 class="cal-title">What’s working</h2>
+		{#if !practiceFx && causeFx.length === 0 && helpedFx.length === 0}
+			<p class="muted small">Patterns show up here after a few weeks of pain scores. Tag causes and what helped in the journal to learn more.</p>
+		{:else}
+			<ul class="insights">
+				{#if practiceFx}
+					{@const diff = practiceFx.off.mean - practiceFx.after.mean}
+					<li>
+						{#if diff >= 1}
+							Pain averages <strong>{practiceFx.after.mean.toFixed(1)}</strong> the day after you practise, vs <strong>{practiceFx.off.mean.toFixed(1)}</strong> after a day off.
+						{:else if diff <= -1}
+							Pain is higher the day after practising ({practiceFx.after.mean.toFixed(1)} vs {practiceFx.off.mean.toFixed(1)}). If that keeps up, try the gentle version or ease the dose.
+						{:else}
+							No clear difference yet between the day after practice ({practiceFx.after.mean.toFixed(1)}) and after a day off ({practiceFx.off.mean.toFixed(1)}).
+						{/if}
+					</li>
+				{/if}
+				{#each causeFx as c (c.tag)}
+					<li><strong>{c.label}</strong> goes with higher pain: {c.with.mean.toFixed(1)} on those entries vs {c.without.mean.toFixed(1)} otherwise.</li>
+				{/each}
+				{#each helpedFx as h (h.tag)}
+					<li>After <strong>{h.label}</strong>, pain the next day fell {h.drop.toFixed(1)} on average ({h.n} times), vs {h.usual.toFixed(1)} after similar days without it.</li>
+				{/each}
+			</ul>
+			<p class="muted small">From the last 60 days. Patterns, not proof.</p>
+		{/if}
 	</section>
 {/if}
 
@@ -751,5 +812,26 @@
 		color: var(--accent);
 		font-weight: 600;
 		text-decoration: none;
+	}
+	.load-list,
+	.insights {
+		list-style: none;
+		margin: 0.5rem 0 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+	.load-list li {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+	.load-steps .current {
+		font-weight: 700;
+		color: var(--accent);
+	}
+	.insights li {
+		line-height: 1.4;
 	}
 </style>

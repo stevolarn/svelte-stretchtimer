@@ -49,6 +49,8 @@ let lastRep = 0;
 let lastHalf = 0;
 let finished = false;
 let gentleRun = false;
+/** loaded moves in the routine being played, logged with the session */
+let runLoads: { name: string; load: string }[] = [];
 /** wall-clock time of the last tick while running, for counting played time */
 let lastNow = 0;
 let settingsSnapshot: Settings | null = null;
@@ -202,7 +204,8 @@ function finish(settings: Settings, partial = false): void {
 				name: player.routineName || 'Routine',
 				seconds: Math.round(player.played),
 				gentle: gentleRun || undefined,
-				partial: partial || undefined
+				partial: partial || undefined,
+				loads: runLoads.length && !partial ? runLoads : undefined
 			});
 		}
 		if (player.routineId) recordCompletion(player.routineId);
@@ -225,6 +228,17 @@ function startTimer(): void {
  *  AudioContext is allowed to run). */
 export function startPlayer(routine: Routine, currentSettings: Settings, gentle = false): void {
 	gentleRun = gentle;
+	// One entry per move name; the same move at two loads is logged as 'a / b'.
+	const byName = new Map<string, string[]>();
+	for (const s of routine.stretches) {
+		const load = s.load?.trim();
+		if (!load) continue;
+		const name = s.name || 'Untitled stretch';
+		const list = byName.get(name) ?? [];
+		if (!list.includes(load)) list.push(load);
+		byName.set(name, list);
+	}
+	runLoads = [...byName].map(([name, list]) => ({ name, load: list.join(' / ') }));
 	clearTimer();
 	settingsSnapshot = { ...currentSettings };
 	player.speed = currentSettings.playbackSpeed || 1;

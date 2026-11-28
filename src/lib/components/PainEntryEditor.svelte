@@ -48,6 +48,7 @@
 	let causes = $state<string[]>([...(start?.causes ?? [])]);
 	let helped = $state<string[]>([...(start?.helped ?? [])]);
 	let note = $state(start?.note ?? '');
+	let night = $state(start?.night ?? false);
 	let selected = $state<string | null>(null);
 	let view = $state<'front' | 'back'>('front');
 	let query = $state('');
@@ -153,7 +154,8 @@
 			spots: $state.snapshot(spots),
 			causes: $state.snapshot(causes),
 			helped: $state.snapshot(helped),
-			note
+			note,
+			night
 		});
 		showToast(start ? 'Entry updated' : 'Entry saved');
 		ondone?.(savedAt);
@@ -297,6 +299,13 @@
 			{:else}
 				<button type="button" class="chip add" onclick={() => (addingHelp = true)}>+ Other</button>
 			{/if}
+		</div>
+	</div>
+
+	<div class="field">
+		<span class="flabel">At night</span>
+		<div class="chips">
+			<button type="button" class="chip" class:on={night} aria-pressed={night} onclick={() => (night = !night)}>Woke me in the night</button>
 		</div>
 	</div>
 

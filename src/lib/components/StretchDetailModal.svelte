@@ -14,7 +14,7 @@
 	<div class="detail-visual">
 		<PhotoThumb photoId={stretch.photoId} iconKey={stretch.iconKey} name={stretch.name} size={220} rounded={16} />
 	</div>
-	{#if stretch.mode === 'reps' && stretch.load?.trim()}
+	{#if stretch.load?.trim()}
 		<p class="muted small detail-load">Load: {stretch.load.trim()}</p>
 	{/if}
 	{#if stretch.description}

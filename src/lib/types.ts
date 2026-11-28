@@ -13,7 +13,7 @@ export interface Stretch {
 	reps?: number;
 	/** reps mode: seconds per rep, i.e. tempo (1-20) */
 	repSeconds?: number;
-	/** reps mode: free-text load, e.g. 'red band' or '1 kg' */
+	/** free-text load, e.g. 'red band' or '1 kg' (reps or holds) */
 	load?: string;
 	/** sets of this move done back to back, with the routine's break between them; 1 (default) to 10 */
 	sets?: number;
@@ -127,6 +127,8 @@ export interface PainEntry {
 	/** preset "what helped" ids or custom text */
 	helped?: string[];
 	note?: string;
+	/** symptoms woke them in the night (logged in the journal; counted with nerve symptoms) */
+	night?: boolean;
 }
 
 export type PainSide = 'left' | 'right';
@@ -259,6 +261,8 @@ export interface SessionEntry {
 	seconds: number;
 	gentle?: boolean;
 	partial?: boolean;
+	/** moves with a load set (dumbbell, band…) and the load used, for the load history on Stats */
+	loads?: { name: string; load: string }[];
 }
 
 export interface StorageSnapshot {

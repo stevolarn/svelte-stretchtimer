@@ -18,7 +18,7 @@
 
 	function logPainNow(score: number): void {
 		// A detailed entry would lose its spots if re-logged as a plain score; edit it instead.
-		if (quickEntry && (quickEntry.spots?.length || quickEntry.causes?.length || quickEntry.helped?.length || quickEntry.note)) {
+		if (quickEntry && (quickEntry.spots?.length || quickEntry.causes?.length || quickEntry.helped?.length || quickEntry.note || quickEntry.night)) {
 			editing = quickEntry;
 			return;
 		}

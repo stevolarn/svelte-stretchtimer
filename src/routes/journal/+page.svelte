@@ -18,6 +18,7 @@
 	import BodyMap, { painColor } from '$lib/components/BodyMap.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import PainEntryEditor from '$lib/components/PainEntryEditor.svelte';
+	import { nerveSummary, nerveRising } from '$lib/insights';
 	import type { PainEntry } from '$lib/types';
 
 	let editing = $state<PainEntry | null | undefined>(undefined);
@@ -68,6 +69,7 @@
 		}
 		view = back > front ? 'back' : 'front';
 	});
+	const nerve = $derived(nerveSummary(painLog));
 	const causes = $derived(topTags(entries, 'causes', 6));
 	const helped = $derived(topTags(entries, 'helped', 6));
 
@@ -235,6 +237,28 @@
 			</section>
 		{/if}
 
+		{#if nerve.length}
+			<section class="card">
+				<h2>Nerve &amp; night symptoms</h2>
+				<p class="small muted">Days with each, last 4 weeks vs the 4 before. Log them as spot types (pins &amp; needles, numb, weak) or “Woke me in the night”.</p>
+				<ul class="trends">
+					{#each nerve as c (c.key)}
+						<li class="spread">
+							<strong>{c.label}</strong>
+							<span class="small">
+								{c.recent} {c.recent === 1 ? 'day' : 'days'}
+								<span class="muted">(was {c.prior})</span>
+								<span class="trend {c.recent < c.prior ? 'better' : c.recent > c.prior ? 'worse' : 'steady'}">{c.recent < c.prior ? '↓' : c.recent > c.prior ? '↑' : '→'}</span>
+							</span>
+						</li>
+					{/each}
+				</ul>
+				{#if nerveRising(nerve)}
+					<p class="small nerve-warn">Numbness or weakness is turning up more often. Worth mentioning to a GP or physio, especially if it’s spreading or you’re dropping things.</p>
+				{/if}
+			</section>
+		{/if}
+
 		{#each [{ title: 'Most common causes', rows: causes }, { title: 'What helped', rows: helped }] as block (block.title)}
 			{#if block.rows.length}
 				<section class="card">
@@ -265,6 +289,7 @@
 							<span class="spots">{spotsText(e)}</span>
 							{#if typesText(e)}<span class="small muted">{typesText(e)}</span>{/if}
 							{#if e.causes?.length}<span class="small muted">{e.causes.map(tagLabel).join(', ')}</span>{/if}
+							{#if e.night}<span class="small muted">Woke in the night</span>{/if}
 							{#if e.note}<span class="small note">{e.note}</span>{/if}
 						</span>
 					</button>
@@ -329,5 +354,6 @@
 	}
 	.body { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; flex: 1; }
 	.spots { overflow-wrap: anywhere; }
+	.nerve-warn { margin: 0.6rem 0 0; color: var(--danger); }
 	.note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

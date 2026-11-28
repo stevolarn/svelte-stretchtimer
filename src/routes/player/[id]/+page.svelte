@@ -90,7 +90,7 @@
 	/** Equipment/load for the stretch on screen (or the one coming up, during a rest). */
 	const loadLabel = $derived.by(() => {
 		const s = segment?.kind === 'break' ? nextSegment?.stretch : segment?.stretch;
-		return s?.mode === 'reps' ? (s.load ?? '').trim() : '';
+		return (s?.load ?? '').trim();
 	});
 	/** The segment whose per-move set to show (during a rest, the one coming up). */
 	const moveSetSeg = $derived(segment?.kind === 'break' ? nextSegment : segment);
@@ -336,7 +336,7 @@
 						<button class="idle-row" onclick={() => (previewStretch = s)} aria-label={`Show ${s.name || 'stretch'}`}>
 							<span class="idle-num">{i + 1}</span>
 							<PhotoThumb photoId={s.photoId} iconKey={s.iconKey} name={s.name} size={48} rounded={9} />
-							<span class="idle-name">{s.name || 'Untitled stretch'}{#if s.mode === 'reps' && s.load?.trim()}<span class="idle-load muted small"> · {s.load.trim()}</span>{/if}</span>
+							<span class="idle-name">{s.name || 'Untitled stretch'}{#if s.load?.trim()}<span class="idle-load muted small"> · {s.load.trim()}</span>{/if}</span>
 							<span class="idle-dur muted small">{stretchDurationLabel(s)}</span>
 							<span class="idle-chev" aria-hidden="true">›</span>
 						</button>

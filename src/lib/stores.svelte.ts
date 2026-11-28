@@ -671,7 +671,7 @@ export function gentleVersion(r: Routine): Routine {
 	const kept = r.stretches.filter((s) => {
 		const known = stockStretches.find((item) => item.name === s.name);
 		if (known && hard.has(known.type)) return false;
-		if (s.mode === 'reps') return false;
+		if (s.mode === 'reps' || s.load?.trim()) return false;
 		return !/dumbbell|\bband\b|weight|push-?up|plank|flexbar|tyler/i.test(s.name);
 	});
 	const stretches = kept.length > 0 ? kept : microStretches();
@@ -707,6 +707,7 @@ export function savePainEntry(originalAt: number | null, next: PainEntry): numbe
 	if (causes.length) entry.causes = causes;
 	if (helped.length) entry.helped = helped;
 	if (note) entry.note = note;
+	if (next.night) entry.night = true;
 	keep.push(entry);
 	keep.sort((a, b) => a.at - b.at);
 	painLog.splice(0, painLog.length, ...keep);
@@ -1089,7 +1090,8 @@ function importPain(value: unknown, idMap: Map<string, string>): number {
 			...(spots.length && { spots }),
 			...(causes.length && { causes }),
 			...(helped.length && { helped }),
-			...(note && { note })
+			...(note && { note }),
+			...(p.night === true && { night: true })
 		});
 		seen.add(p.at);
 		added += 1;
@@ -1099,6 +1101,15 @@ function importPain(value: unknown, idMap: Map<string, string>): number {
 		savePain(painLog);
 	}
 	return added;
+}
+
+/** Valid {name, load} pairs from a backup. */
+function cleanLoads(value: unknown): { name: string; load: string }[] {
+	if (!Array.isArray(value)) return [];
+	return value
+		.filter((l): l is { name: string; load: string } => isRecord(l) && typeof l.name === 'string' && typeof l.load === 'string' && l.load.trim() !== '')
+		.slice(0, 50)
+		.map((l) => ({ name: l.name.slice(0, 80), load: l.load.trim().slice(0, 60) }));
 }
 
 /** Merge backed-up sessions, skipping ones already here (same timestamp) and mapping routine ids. */
@@ -1116,7 +1127,8 @@ function importSessions(value: unknown, idMap: Map<string, string>): void {
 			name: s.name.slice(0, 80),
 			seconds: Math.round(s.seconds),
 			...(s.gentle === true && { gentle: true }),
-			...(s.partial === true && { partial: true })
+			...(s.partial === true && { partial: true }),
+			...(cleanLoads(s.loads).length && { loads: cleanLoads(s.loads) })
 		});
 		seen.add(s.at);
 		added += 1;

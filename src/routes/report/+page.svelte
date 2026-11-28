@@ -1,11 +1,14 @@
 <script lang="ts">
-	import { functionChecks, morningChecks, PAIN_AREAS, painLog, routines, streak } from '$lib/stores.svelte';
+	import { functionChecks, morningChecks, PAIN_AREAS, painLog, routines, sessions, streak } from '$lib/stores.svelte';
 	import { daysPractised, functionChange, MEANINGFUL_CHANGE, trackedActivities } from '$lib/recovery';
 	import { stretchDurationLabel } from '$lib/timeline';
 	import { addDays, todayKey } from '$lib/time';
 	import { entryAreaScore } from '$lib/painSpots';
+	import { loadHistories, nerveSummary } from '$lib/insights';
 
 	const WEEKS = 8;
+	const nerve = $derived(nerveSummary(painLog));
+	const loads = $derived(loadHistories(sessions, painLog));
 	const today = todayKey();
 
 	function shortDate(key: string): string {
@@ -269,6 +272,31 @@
 			</ul>
 		{/if}
 	</section>
+
+	{#if nerve.length}
+		<section class="card report-section">
+			<h2>Nerve &amp; night symptoms</h2>
+			<ul class="changes">
+				{#each nerve as c (c.key)}
+					<li><strong>{c.label}</strong>: {c.recent} {c.recent === 1 ? 'day' : 'days'} in the last 4 weeks ({c.prior} in the 4 before)</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if loads.length}
+		<section class="card report-section">
+			<h2>Load progress</h2>
+			<ul class="changes">
+				{#each loads as h (h.name)}
+					<li>
+						<strong>{h.name}</strong>
+						<span class="change-text">{h.steps.map((st) => `${st.load} (from ${shortDate(st.from)}, ${st.sessions}×)`).join(' → ')}{h.pain ? ` · pain avg ${h.pain.first.toFixed(1)} → ${h.pain.now.toFixed(1)}` : ''}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<p class="muted small footer">
 		Pain: 0 = none, 10 = worst. Everyday tasks use the Patient-Specific Functional Scale: 0 = can’t do it, 10 = as well as before. A change of about
