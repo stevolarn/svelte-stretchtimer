@@ -1128,7 +1128,11 @@ function importSessions(value: unknown, idMap: Map<string, string>): void {
 			seconds: Math.round(s.seconds),
 			...(s.gentle === true && { gentle: true }),
 			...(s.partial === true && { partial: true }),
-			...(cleanLoads(s.loads).length && { loads: cleanLoads(s.loads) })
+			...(cleanLoads(s.loads).length && { loads: cleanLoads(s.loads) }),
+			...(Array.isArray(s.moves) && s.moves.some((m) => typeof m === 'string') && {
+				moves: s.moves.filter((m): m is string => typeof m === 'string').slice(0, 60).map((m) => m.slice(0, 80))
+			}),
+			...(Array.isArray(s.muscles) && s.muscles.some(isMuscle) && { muscles: [...new Set(s.muscles.filter(isMuscle))] })
 		});
 		seen.add(s.at);
 		added += 1;

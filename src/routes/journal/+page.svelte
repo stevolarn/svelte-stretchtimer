@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { painLog, routines } from '$lib/stores.svelte';
+	import { painLog, routines, sessions } from '$lib/stores.svelte';
 	import { todayKey, addDays } from '$lib/time';
 	import {
 		rangeStart,
@@ -19,10 +19,15 @@
 	import Segmented from '$lib/components/Segmented.svelte';
 	import PainEntryEditor from '$lib/components/PainEntryEditor.svelte';
 	import { nerveSummary, nerveRising } from '$lib/insights';
+	import { activityItems, muscleTotals, type ActivityItem } from '$lib/activity';
+	import { muscleLabels } from '$lib/muscles';
+	import { formatDuration } from '$lib/sessions';
+	import MuscleChips from '$lib/components/MuscleChips.svelte';
 	import type { PainEntry } from '$lib/types';
 
 	let editing = $state<PainEntry | null | undefined>(undefined);
 	let range = $state<JournalRange>('30d');
+	let show = $state<'all' | 'pain' | 'sessions'>('all');
 	let areaChoice = $state<AreaFilter>('all');
 	let dayFilter = $state<string | null>(null);
 	let shown = $state(20);
@@ -37,7 +42,15 @@
 	];
 
 	const today = $derived(todayKey());
-	const from = $derived(rangeStart(range, today, painLog));
+	const allActivity = $derived(activityItems(sessions, routines, '0000-00-00', todayKey()));
+	const from = $derived.by(() => {
+		const start = rangeStart(range, today, painLog);
+		const oldest = allActivity[allActivity.length - 1]?.date;
+		return range === 'all' && oldest && oldest < start ? oldest : start;
+	});
+	const activity = $derived(allActivity.filter((a) => a.date >= from && a.date <= today));
+	const practisedDays = $derived(new Set(activity.map((a) => a.date)));
+	const muscles = $derived(muscleTotals(activity));
 	const inRange = $derived(filterEntries(painLog, from, today, 'all'));
 	const presentAreas = $derived(PAIN_AREAS.filter((a) => inRange.some((e) => entryAreas(e).includes(a.id))));
 	const area = $derived<AreaFilter>(
@@ -73,15 +86,19 @@
 	const causes = $derived(topTags(entries, 'causes', 6));
 	const helped = $derived(topTags(entries, 'helped', 6));
 
-	const visible = $derived(
-		(dayFilter ? entries.filter((e) => e.date === dayFilter) : entries).slice().sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)
-	);
+	type Row = { kind: 'pain'; date: string; at: number; e: PainEntry } | { kind: 'session'; date: string; at: number; a: ActivityItem };
+	const visible = $derived.by(() => {
+		const rows: Row[] = [];
+		if (show !== 'sessions') for (const e of entries) rows.push({ kind: 'pain', date: e.date, at: e.at, e });
+		if (show !== 'pain') for (const a of activity) rows.push({ kind: 'session', date: a.date, at: a.at, a });
+		return (dayFilter ? rows.filter((r) => r.date === dayFilter) : rows).sort((x, y) => y.date.localeCompare(x.date) || y.at - x.at);
+	});
 	const groups = $derived.by(() => {
-		const out: { date: string; items: PainEntry[] }[] = [];
-		for (const e of visible.slice(0, shown)) {
+		const out: { date: string; items: Row[] }[] = [];
+		for (const r of visible.slice(0, shown)) {
 			const last = out[out.length - 1];
-			if (last && last.date === e.date) last.items.push(e);
-			else out.push({ date: e.date, items: [e] });
+			if (last && last.date === r.date) last.items.push(r);
+			else out.push({ date: r.date, items: [r] });
 		}
 		return out;
 	});
@@ -114,7 +131,7 @@
 		return PAIN_TYPES.filter((t) => ids.has(t.id)).map((t) => t.label).join(', ');
 	}
 	function pickDay(key: string, max: number | null) {
-		if (max === null) return;
+		if (max === null && !practisedDays.has(key)) return;
 		dayFilter = dayFilter === key ? null : key;
 		shown = 20;
 	}
@@ -143,16 +160,16 @@
 	const path = $derived(dots.map((d, i) => `${i ? 'L' : 'M'}${d.x.toFixed(1)} ${d.y.toFixed(1)}`).join(' '));
 </script>
 
-<svelte:head><title>Pain journal · Stretch &amp; Recovery</title></svelte:head>
+<svelte:head><title>Journal · Stretch &amp; Recovery</title></svelte:head>
 
 <div class="page">
 	<header class="spread head">
-		<h1>Pain journal</h1>
+		<h1>Journal</h1>
 		<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
 	</header>
 	<a class="small link" href="/stats">Streak &amp; stats ›</a>
 
-	{#if painLog.length === 0}
+	{#if painLog.length === 0 && allActivity.length === 0}
 		<div class="card empty">
 			<p>Log how sore you are, where it hurts, what caused it and what helped. Over time the journal shows patterns and whether things are getting better.</p>
 			<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
@@ -166,6 +183,17 @@
 				dayFilter = null;
 				shown = 20;
 			}}
+		/>
+
+		<Segmented
+			bind:value={show as string}
+			options={[
+				{ value: 'all', label: 'Everything' },
+				{ value: 'pain', label: 'Pain' },
+				{ value: 'sessions', label: 'Sessions' }
+			]}
+			label="Show"
+			onchange={() => (shown = 20)}
 		/>
 
 		<div class="chips" role="group" aria-label="Area">
@@ -184,8 +212,9 @@
 								type="button"
 								class="cell"
 								class:sel={dayFilter === c.key}
+								class:did={practisedDays.has(c.key)}
 								style:background={c.max === null ? 'var(--surface-2)' : painColor(c.max)}
-								aria-label={c.max === null ? `${dayLabel(c.key)}: no entry` : `${dayLabel(c.key)}: ${c.max}`}
+								aria-label="{dayLabel(c.key)}: {c.max === null ? 'no pain logged' : `pain ${c.max}`}{practisedDays.has(c.key) ? ', practised' : ''}"
 								onclick={() => pickDay(c.key, c.max)}
 							></button>
 						{:else}
@@ -237,6 +266,20 @@
 			</section>
 		{/if}
 
+		{#if muscles.length && show !== 'pain'}
+			<section class="card">
+				<h2>Muscles worked</h2>
+				<p class="small muted">{activity.length} {activity.length === 1 ? 'session' : 'sessions'} in this period; how many worked each group.</p>
+				{#each muscles.slice(0, 12) as m (m.muscle)}
+					<div class="bar">
+						<span class="small bl">{muscleLabels[m.muscle]}</span>
+						<span class="track"><span class="fill" style:width="{(m.count / muscles[0].count) * 100}%"></span></span>
+						<span class="small muted n">{m.count}</span>
+					</div>
+				{/each}
+			</section>
+		{/if}
+
 		{#if nerve.length}
 			<section class="card">
 				<h2>Nerve &amp; night symptoms</h2>
@@ -280,19 +323,37 @@
 			{/if}
 			{#each groups as g (g.date)}
 				<h3 class="day">{dayLabel(g.date)}</h3>
-				{#each g.items as e (e.at)}
-					{@const after = routineName(e.routineId)}
-					<button type="button" class="entry card" onclick={() => (editing = e)}>
-						<span class="badge" style:background={painColor(e.score)}>{e.score}</span>
-						<span class="body">
-							<span class="small muted">{timeLabel(e.at)}{after ? ` · after ${after}` : ''}</span>
-							<span class="spots">{spotsText(e)}</span>
-							{#if typesText(e)}<span class="small muted">{typesText(e)}</span>{/if}
-							{#if e.causes?.length}<span class="small muted">{e.causes.map(tagLabel).join(', ')}</span>{/if}
-							{#if e.night}<span class="small muted">Woke in the night</span>{/if}
-							{#if e.note}<span class="small note">{e.note}</span>{/if}
-						</span>
-					</button>
+				{#each g.items as r, i (i)}
+					{#if r.kind === 'pain'}
+						{@const e = r.e}
+						{@const after = routineName(e.routineId)}
+						<button type="button" class="entry card" onclick={() => (editing = e)}>
+							<span class="badge" style:background={painColor(e.score)}>{e.score}</span>
+							<span class="body">
+								<span class="small muted">{timeLabel(e.at)}{after ? ` · after ${after}` : ''}</span>
+								<span class="spots">{spotsText(e)}</span>
+								{#if typesText(e)}<span class="small muted">{typesText(e)}</span>{/if}
+								{#if e.causes?.length}<span class="small muted">{e.causes.map(tagLabel).join(', ')}</span>{/if}
+								{#if e.night}<span class="small muted">Woke in the night</span>{/if}
+								{#if e.note}<span class="small note">{e.note}</span>{/if}
+							</span>
+						</button>
+					{:else}
+						{@const a = r.a}
+						<div class="entry card session">
+							<span class="badge done" aria-hidden="true">✓</span>
+							<span class="body">
+								<span class="small muted"
+									>{a.older ? 'Practised' : timeLabel(a.at)}{a.seconds ? ` · ${formatDuration(a.seconds)}` : ''}{a.gentle ? ' · gentle' : ''}{a.partial ? ' · ended early' : ''}</span
+								>
+								<span class="spots">{a.name}</span>
+								{#if a.moves.length}<span class="small muted moves">{a.moves.join(', ')}</span>{/if}
+								{#if a.loads.length}<span class="small muted">{a.loads.map((l) => `${l.name} ${l.load}`).join(' · ')}</span>{/if}
+								<MuscleChips muscles={a.muscles} limit={5} />
+								{#if a.estimated}<span class="small muted est">Moves as the routine is now</span>{/if}
+							</span>
+						</div>
+					{/if}
 				{/each}
 			{/each}
 			{#if visible.length > shown}
@@ -355,5 +416,9 @@
 	.body { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; flex: 1; }
 	.spots { overflow-wrap: anywhere; }
 	.nerve-warn { margin: 0.6rem 0 0; color: var(--danger); }
+	.session .badge.done { background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); color: var(--accent); }
+	.moves { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.est { font-style: italic; }
+	.cell.did { box-shadow: inset 0 0 0 2px var(--accent); }
 	.note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

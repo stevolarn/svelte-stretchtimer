@@ -261,6 +261,10 @@ export interface SessionEntry {
 	seconds: number;
 	gentle?: boolean;
 	partial?: boolean;
+	/** names of the moves played (reached, when ended early) */
+	moves?: string[];
+	/** muscle groups those moves work (muscles.ts keys) */
+	muscles?: string[];
 	/** moves with a load set (dumbbell, band…) and the load used, for the load history on Stats */
 	loads?: { name: string; load: string }[];
 }

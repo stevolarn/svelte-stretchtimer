@@ -1,4 +1,5 @@
-import type { Routine, Segment, Settings } from './types.ts';
+import type { Routine, Segment, SessionEntry, Settings } from './types.ts';
+import { routineMuscles } from './muscles.ts';
 import { beepFinish, beepMetronome, beepRep, beepSideSwitch, beepStart, beepTick, speak, stopSpeaking, vibrate } from './audio.ts';
 import { buildTimeline } from './timeline.ts';
 import { creditToday, logSession, recordCompletion } from './stores.svelte.ts';
@@ -49,8 +50,6 @@ let lastRep = 0;
 let lastHalf = 0;
 let finished = false;
 let gentleRun = false;
-/** loaded moves in the routine being played, logged with the session */
-let runLoads: { name: string; load: string }[] = [];
 /** wall-clock time of the last tick while running, for counting played time */
 let lastNow = 0;
 let settingsSnapshot: Settings | null = null;
@@ -205,7 +204,7 @@ function finish(settings: Settings, partial = false): void {
 				seconds: Math.round(player.played),
 				gentle: gentleRun || undefined,
 				partial: partial || undefined,
-				loads: runLoads.length && !partial ? runLoads : undefined
+				...playedDetail(partial)
 			});
 		}
 		if (player.routineId) recordCompletion(player.routineId);
@@ -226,19 +225,35 @@ function startTimer(): void {
 
 /** Begin playback of a routine (call from a user-gesture handler so the
  *  AudioContext is allowed to run). */
-export function startPlayer(routine: Routine, currentSettings: Settings, gentle = false): void {
-	gentleRun = gentle;
-	// One entry per move name; the same move at two loads is logged as 'a / b'.
+/**
+ * What was actually played: move names, muscles worked and loads used, from the moves reached
+ * (all of them on a full finish; up to the current one when ended early).
+ */
+function playedDetail(partial: boolean): Pick<SessionEntry, 'moves' | 'muscles' | 'loads'> {
+	const reached = player.segments.slice(0, partial ? player.index + 1 : player.segments.length);
+	const stretches = [...new Set(reached.flatMap((seg) => (seg.kind !== 'break' && seg.stretch ? [seg.stretch] : [])))];
+	const moves = [...new Set(stretches.map((st) => st.name || 'Untitled stretch'))];
+	const muscles = routineMuscles({ stretches }).map((m) => m.muscle);
+	// One load entry per move name; the same move at two loads is logged as 'a / b'.
 	const byName = new Map<string, string[]>();
-	for (const s of routine.stretches) {
-		const load = s.load?.trim();
+	for (const st of stretches) {
+		const load = st.load?.trim();
 		if (!load) continue;
-		const name = s.name || 'Untitled stretch';
+		const name = st.name || 'Untitled stretch';
 		const list = byName.get(name) ?? [];
 		if (!list.includes(load)) list.push(load);
 		byName.set(name, list);
 	}
-	runLoads = [...byName].map(([name, list]) => ({ name, load: list.join(' / ') }));
+	const loads = [...byName].map(([name, list]) => ({ name, load: list.join(' / ') }));
+	return {
+		...(moves.length && { moves }),
+		...(muscles.length && { muscles }),
+		...(loads.length && { loads })
+	};
+}
+
+export function startPlayer(routine: Routine, currentSettings: Settings, gentle = false): void {
+	gentleRun = gentle;
 	clearTimer();
 	settingsSnapshot = { ...currentSettings };
 	player.speed = currentSettings.playbackSpeed || 1;
