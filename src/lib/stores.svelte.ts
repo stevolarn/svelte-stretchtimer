@@ -1,4 +1,4 @@
-import type { FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
+import type { AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
 import { showToast } from './toast.svelte.ts';
 import {
 	deletePhotoData,
@@ -964,6 +964,71 @@ export async function duplicateRoutine(id: string): Promise<Routine> {
 
 export function updateSettings(patch: Partial<Settings>): void {
 	Object.assign(settings, patch);
+	saveAll();
+}
+
+/* ---------------------------- goal ---------------------------- */
+
+/** Pain features follow the goal: on for recovery, off otherwise (each can still be switched back on). */
+export function goalPreset(goal: AppGoal): Partial<Settings> {
+	const pain = goal === 'recovery';
+	return { goal, painTracking: pain, morningCheck: pain, painAlerts: pain, functionChecks: pain };
+}
+
+/** Change the goal; the pain features only flip when moving between recovery and the other goals. */
+export function setGoal(goal: AppGoal): void {
+	const wasRecovery = (settings.goal ?? 'recovery') === 'recovery';
+	updateSettings(wasRecovery === (goal === 'recovery') ? { goal } : goalPreset(goal));
+}
+
+/* ---------------------------- flare-ups ---------------------------- */
+
+/** Hours until "how is the flare-up?" is asked (and asked again after Same or Worse). */
+export const FLARE_CHECK_HOURS = 48;
+
+export function startFlare(now: Date = new Date()): void {
+	settings.flare = { start: todayKey(now), at: now.getTime(), checkAt: now.getTime() + FLARE_CHECK_HOURS * 3600_000 };
+	saveAll();
+}
+
+/** True once the check-in is due. */
+export function flareCheckDue(flare: Flare | undefined, now: number = Date.now()): boolean {
+	return !!flare && now >= flare.checkAt;
+}
+
+/** Same or Worse: keep going and ask again in 48h. */
+export function continueFlare(now: Date = new Date()): void {
+	if (!settings.flare) return;
+	settings.flare.checkAt = now.getTime() + FLARE_CHECK_HOURS * 3600_000;
+	saveAll();
+}
+
+/** Ease every routine one step (except ones already eased in this flare-up). Returns how many changed. */
+export function easeAllForFlare(): number {
+	const flare = settings.flare;
+	if (!flare) return 0;
+	const done = new Set(flare.eased ?? []);
+	let changed = 0;
+	for (const r of routines) {
+		if (r.id === MICRO_BREAK_ID || done.has(r.id) || r.stretches.length === 0) continue;
+		const result = easeRoutine(r);
+		if (result.changes.length === 0) continue;
+		r.stretches = result.routine.stretches;
+		r.sets = result.routine.sets;
+		logChange(r, 'ease', `Flare-up: ${result.changes.join('; ')}`);
+		done.add(r.id);
+		changed++;
+	}
+	flare.eased = [...done];
+	saveAll();
+	return changed;
+}
+
+export function endFlare(outcome: Flare['outcome'], now: Date = new Date()): void {
+	const flare = settings.flare;
+	if (!flare) return;
+	settings.flares = [...(settings.flares ?? []), { ...flare, end: todayKey(now), outcome }].slice(-30);
+	settings.flare = undefined;
 	saveAll();
 }
 

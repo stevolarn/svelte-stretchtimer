@@ -2,7 +2,12 @@
 	import { goto } from '$app/navigation';
 	import {
 		applyFixer,
+		continueFlare,
 		dismissEase,
+		easeAllForFlare,
+		endFlare,
+		flareCheckDue,
+		startFlare,
 		easeOffRoutine,
 		functionChecks,
 		logFunctionCheck,
@@ -162,6 +167,41 @@
 	const askMorning = $derived(settings.morningCheck && needsMorningCheck(routines, streak.completedDates, morningChecks, todayKey(now)));
 	/** A worse morning after yesterday's session: today's routine is suggested in its gentle version. */
 	const easeOff = $derived(settings.morningCheck && morningVerdict(morningChecks, todayKey(now)) === 'worse');
+	/* ----------------------- flare-up plan ----------------------- */
+	const flare = $derived(settings.flare);
+	/** Gentle versions are suggested on a worse morning or during a flare-up. */
+	const gentleToday = $derived(easeOff || !!flare);
+	const flareDay = $derived(
+		flare ? Math.round((new Date(todayKey(now)).getTime() - new Date(flare.start).getTime()) / 86_400_000) + 1 : 0
+	);
+	const flareCheck = $derived(flareCheckDue(flare, now.getTime()));
+	const flareCanEase = $derived(
+		!!flare && routines.some((r) => r.stretches.length > 0 && !(flare.eased ?? []).includes(r.id) && easeRoutine(r).changes.length > 0)
+	);
+	let flareWorse = $state(false);
+
+	function beginFlare(): void {
+		startFlare();
+		flareWorse = false;
+		showToast('Flare-up plan on: gentle versions for now');
+	}
+
+	function easeForFlare(): void {
+		const n = easeAllForFlare();
+		showToast(n ? `Eased ${n} routine${n === 1 ? '' : 's'} one step` : 'Nothing left to ease');
+	}
+
+	function answerFlare(answer: 'better' | 'same' | 'worse'): void {
+		if (answer === 'better') {
+			endFlare('better');
+			showToast('Glad it’s settling. Build back up over a week or two.');
+			return;
+		}
+		continueFlare();
+		flareWorse = answer === 'worse';
+		if (flareWorse) showSigns = true;
+		else showToast('Keep it gentle. I’ll ask again in two days.');
+	}
 	const trend = $derived(
 		painTrend(settings.painTracking ? painLog : [], settings.morningCheck ? morningChecks : [], todayKey(now))
 	);
@@ -264,6 +304,8 @@
 	const showMissCard = $derived(!missCardClosed && routines.length > 0 && missedYesterday(streak, routines, todayStr));
 	const fresh = $derived(routines.length > 0 && !showMissCard ? freshStart(streak, todayStr, settings.freshStartDismissed) : null);
 	const lesson = $derived(lessonOfWeek(todayStr));
+	/** The RSI tips suit recovery and desk-strain prevention, not general flexibility or strength goals. */
+	const rsiGoal = $derived(!settings.goal || settings.goal === 'recovery' || settings.goal === 'prevention');
 
 	function handleRepairStreak(): void {
 		if (gap.length === 0 || fixers < gap.length) return;
@@ -315,7 +357,9 @@
 				{#if upNext.routine.cue}
 					<span class="today-cue small">↪ After I {upNext.routine.cue}</span>
 				{/if}
-				{#if easeOff}
+				{#if flare}
+					<span class="today-cue small">🔥 Flare-up — gentle version today</span>
+				{:else if easeOff}
 					<span class="today-cue small">🌧 Worse this morning — gentle version today</span>
 				{/if}
 				<span class="muted small">
@@ -338,7 +382,7 @@
 		{#if upNext}
 			<button
 				class="play-fab"
-				onclick={() => play(upNext.routine, easeOff)}
+				onclick={() => play(upNext.routine, gentleToday)}
 				disabled={upNext.routine.stretches.length === 0}
 				aria-label={`Play ${upNext.routine.name || 'routine'}`}
 				title="Play"
@@ -357,7 +401,7 @@
 					</div>
 					<button
 						class="play-fab small"
-						onclick={() => play(item.routine, easeOff)}
+						onclick={() => play(item.routine, gentleToday)}
 						disabled={item.routine.stretches.length === 0}
 						aria-label={`Play ${item.routine.name || 'routine'}`}
 						title="Play"
@@ -396,10 +440,49 @@
 		{/if}
 	</div>
 </section>
+{#if flare}
+	<section class="card flare-card" aria-labelledby="flare-title">
+		<div class="spread">
+			<h2 id="flare-title">🔥 Flare-up · day {flareDay}</h2>
+			<button class="btn ghost small" onclick={() => endFlare('ended')}>End</button>
+		</div>
+		{#if flareCheck}
+			<p class="small"><strong>How is it compared with when it flared?</strong></p>
+			<div class="morning-choices">
+				<button class="btn small" onclick={() => answerFlare('better')}>Better</button>
+				<button class="btn small" onclick={() => answerFlare('same')}>Same</button>
+				<button class="btn small" onclick={() => answerFlare('worse')}>Worse</button>
+			</div>
+		{/if}
+		{#if flareWorse}
+			<p class="small flare-warn">
+				Getting worse after a few days of easing off is worth a check with a GP or physio, sooner if numbness,
+				weakness or night pain is growing.
+			</p>
+		{/if}
+		<ul class="flare-tips small">
+			<li>Keep moving gently: gentle versions and micro-breaks, not full rest.</li>
+			<li>Cut back the task that set it off, and break it up every 20–30 minutes.</li>
+			<li>Heat or cold, whichever feels better, for 10–15 minutes.</li>
+			<li>Most flare-ups settle within a few days to two weeks.</li>
+		</ul>
+		<div class="flare-actions">
+			{#if flareCanEase}
+				<button class="btn small" onclick={easeForFlare}>Ease all routines one step</button>
+			{:else if flare.eased?.length}
+				<span class="muted small">Eased {flare.eased.length} routine{flare.eased.length === 1 ? '' : 's'}. Step back up once it settles.</span>
+			{/if}
+			<button class="btn ghost small" onclick={() => (showSigns = true)}>When to get it checked</button>
+		</div>
+	</section>
+{/if}
 {#if settings.painTracking}
 	<section class="card pain-card" aria-labelledby="pain-title">
 		<h2 id="pain-title">How’s the pain?</h2>
 		<PainNow />
+		{#if !flare}
+			<button class="btn ghost small flare-btn" onclick={beginFlare}>I’m having a flare-up</button>
+		{/if}
 	</section>
 {/if}
 {#if showMissCard && habitRoutine}
@@ -601,7 +684,7 @@
 {/if}
 
 
-{#if settings.tipDismissed !== thisMonday}
+{#if rsiGoal && settings.tipDismissed !== thisMonday}
 	<section class="card tip-card" aria-label="Tip of the week">
 		<div class="spread">
 			<span class="today-label">Tip of the week</span>
@@ -613,7 +696,7 @@
 	</section>
 {/if}
 
-<p class="learn-link small"><a href="/learn">Learn: what helps RSI and why ›</a></p>
+<p class="learn-link small"><a href="/learn">{rsiGoal ? 'Learn: what helps RSI and why ›' : 'Learn: how stretching and loading work ›'}</a></p>
 
 {#if showOnboarding}
 	<Onboarding onclose={() => (showOnboarding = false)} />

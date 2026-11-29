@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { settings } from '$lib/stores.svelte';
 	import ToastHost from '$lib/components/ToastHost.svelte';
+	import BreakNudge from '$lib/components/BreakNudge.svelte';
+	import { nudge, startBreakNudges } from '$lib/breakNudge.svelte';
+	import { onMount } from 'svelte';
 	import '../app.css';
 
 	let { children } = $props();
@@ -27,6 +31,20 @@
 	});
 
 	const inPlayer = $derived(page.url.pathname.startsWith('/player'));
+
+	onMount(() => {
+		const stop = startBreakNudges(() => page.url.pathname.startsWith('/player'));
+		// Notification taps arrive from the service worker as an in-app route.
+		const onMessage = (e: MessageEvent) => {
+			const url = e.data?.type === 'open-url' && typeof e.data.url === 'string' ? e.data.url : null;
+			if (url?.startsWith('/')) void goto(url);
+		};
+		navigator.serviceWorker?.addEventListener('message', onMessage);
+		return () => {
+			stop();
+			navigator.serviceWorker?.removeEventListener('message', onMessage);
+		};
+	});
 	/** The list and each routine's editor (/routines, /routine/…). */
 	const inRoutines = $derived(page.url.pathname.startsWith('/routine'));
 </script>
@@ -84,6 +102,10 @@
 			<span class="tab-label">Streak</span>
 		</a>
 	</nav>
+{/if}
+
+{#if nudge.due && !inPlayer}
+	<BreakNudge />
 {/if}
 
 <ToastHost raised={!inPlayer} />

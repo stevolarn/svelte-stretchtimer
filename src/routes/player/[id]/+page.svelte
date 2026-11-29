@@ -54,7 +54,7 @@
 	let gentle = $state(false);
 	$effect(() => {
 		void page.params.id; // a different routine starts in its normal version, unless Up next asked for gentle
-		gentle = page.url.searchParams.get('gentle') === '1';
+		gentle = page.url.searchParams.get('gentle') === '1' || (!!settings.flare && page.params.id !== MICRO_BREAK_ID);
 	});
 	const routine = $derived(saved && gentle ? gentleVersion(saved) : saved);
 	const total = $derived(routine ? timelineTotal(buildTimeline(routine, settings)) : 0);

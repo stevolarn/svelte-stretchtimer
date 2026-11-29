@@ -247,6 +247,40 @@ export interface Settings {
 	weeklyReview: boolean;
 	/** fortnightly "how are everyday tasks?" check-in (PSFS) on Home */
 	functionChecks: boolean;
+	/** main reason for using the app, picked in onboarding; undefined = recovery (the original behaviour) */
+	goal?: AppGoal;
+	/** workday micro-break nudges while the app is open */
+	breakNudges?: boolean;
+	/** minutes between nudges */
+	breakNudgeMinutes?: number;
+	/** work hours 'HH:MM' */
+	breakNudgeStart?: string;
+	breakNudgeEnd?: string;
+	/** weekdays nudges run on, 0 = Sunday */
+	breakNudgeDays?: number[];
+	/** current flare-up, if any */
+	flare?: Flare;
+	/** finished flare-ups, newest last */
+	flares?: Flare[];
+}
+
+export type AppGoal = 'recovery' | 'prevention' | 'flexibility' | 'strength';
+
+/** better = answered Better at a check-in; ended = closed by hand */
+export type FlareOutcome = 'better' | 'ended';
+
+export interface Flare {
+	/** YYYY-MM-DD it started */
+	start: string;
+	/** ms timestamp it started (for the 48h check-in) */
+	at: number;
+	/** YYYY-MM-DD it ended */
+	end?: string;
+	outcome?: FlareOutcome;
+	/** ms timestamp the next "how is it?" check-in is due */
+	checkAt: number;
+	/** routine ids eased one step while flaring */
+	eased?: string[];
 }
 
 /** One played session, kept for the history on Stats. */

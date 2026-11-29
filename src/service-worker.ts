@@ -101,10 +101,18 @@ sw.addEventListener('periodicsync', ((event: ExtendableEvent & { tag: string }) 
 
 sw.addEventListener('notificationclick', (event: NotificationEvent) => {
 	event.notification.close();
+	const url: string = typeof event.notification.data?.url === 'string' ? event.notification.data.url : '/';
 	event.waitUntil(
-		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
 			const open = windows[0];
-			return open ? open.focus() : sw.clients.openWindow('/');
+			if (!open) return sw.clients.openWindow(url);
+			const focused = await open.focus();
+			// The app routes in place (keeps its state); full navigation is the fallback.
+			if (url !== '/') {
+				if (focused.url.startsWith(sw.location.origin)) focused.postMessage({ type: 'open-url', url });
+				else await focused.navigate(url).catch(() => null);
+			}
+			return focused;
 		})
 	);
 });

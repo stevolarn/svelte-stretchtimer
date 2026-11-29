@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { functionChecks, morningChecks, PAIN_AREAS, painLog, routines, sessions, streak } from '$lib/stores.svelte';
+	import { functionChecks, morningChecks, PAIN_AREAS, painLog, routines, sessions, settings, streak } from '$lib/stores.svelte';
 	import { daysPractised, functionChange, MEANINGFUL_CHANGE, trackedActivities } from '$lib/recovery';
 	import { stretchDurationLabel } from '$lib/timeline';
 	import { addDays, todayKey } from '$lib/time';
@@ -9,6 +9,14 @@
 	const WEEKS = 8;
 	const nerve = $derived(nerveSummary(painLog));
 	const loads = $derived(loadHistories(sessions, painLog));
+	/** Flare-ups in the report range, oldest first, the current one last. */
+	const flareList = $derived(
+		[...(settings.flares ?? []), ...(settings.flare ? [settings.flare] : [])].filter((f) => (f.end ?? today) >= rangeStart)
+	);
+
+	function flareDays(start: string, end: string): number {
+		return Math.round((new Date(end + 'T00:00').getTime() - new Date(start + 'T00:00').getTime()) / 86_400_000) + 1;
+	}
 	const today = todayKey();
 
 	function shortDate(key: string): string {
@@ -279,6 +287,24 @@
 			<ul class="changes">
 				{#each nerve as c (c.key)}
 					<li><strong>{c.label}</strong>: {c.recent} {c.recent === 1 ? 'day' : 'days'} in the last 4 weeks ({c.prior} in the 4 before)</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if flareList.length}
+		<section class="card report-section">
+			<h2>Flare-ups</h2>
+			<ul class="changes">
+				{#each flareList as f (f.at)}
+					<li>
+						<span class="nowrap"><strong>{shortDate(f.start)}</strong>{!f.end ? ' – now' : f.end !== f.start ? ` – ${shortDate(f.end)}` : ''}</span>
+						<span class="change-text"
+							>{flareDays(f.start, f.end ?? today)} day{flareDays(f.start, f.end ?? today) === 1 ? '' : 's'}{f.outcome === 'better' ? ', settled' : ''}{f.eased?.length
+								? ` · ${f.eased.length} routine${f.eased.length === 1 ? '' : 's'} eased`
+								: ''}</span
+						>
+					</li>
 				{/each}
 			</ul>
 		</section>

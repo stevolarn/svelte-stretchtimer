@@ -10,6 +10,7 @@
 		restoreFromSnapshot,
 		saveAll,
 		seedTestRoutines,
+		setGoal,
 		settings,
 		simulateBrokenStreak,
 		simulateStreak,
@@ -35,7 +36,9 @@
 		isFileAutoBackupConnected,
 		shareToCloudOrDrive
 	} from '$lib/backup';
-	import { type StorageSnapshot, type Theme } from '$lib/types';
+	import { type AppGoal, type StorageSnapshot, type Theme } from '$lib/types';
+	import { NUDGE_DEFAULTS } from '$lib/breakNudges';
+	import { allowNudgeNotifications } from '$lib/breakNudge.svelte';
 	import { pwa } from '$lib/pwa.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import Stepper from '$lib/components/Stepper.svelte';
@@ -59,6 +62,44 @@
 	});
 
 	const reminderAvailability = reminderSupport();
+
+	const goalChoices: { value: AppGoal; label: string }[] = [
+		{ value: 'recovery', label: 'Recover from pain or RSI' },
+		{ value: 'prevention', label: 'Prevent desk strain' },
+		{ value: 'flexibility', label: 'Flexibility & mobility' },
+		{ value: 'strength', label: 'Strength & stability' }
+	];
+	let goalValue = $state<AppGoal>(settings.goal ?? 'recovery');
+
+	function changeGoal(): void {
+		const wasRecovery = (settings.goal ?? 'recovery') === 'recovery';
+		setGoal(goalValue);
+		if (wasRecovery !== (goalValue === 'recovery'))
+			showToast(goalValue === 'recovery' ? 'Pain tracking and check-ins are on' : 'Pain tracking and check-ins are off. Switch any back on below.');
+	}
+
+	const weekdayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+	const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+	/** Monday first */
+	const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
+	const nudgeDays = $derived(settings.breakNudgeDays ?? NUDGE_DEFAULTS.days);
+	let notifyState = $state<NotificationPermission | 'unsupported'>(
+		typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+	);
+
+	function toggleNudgeDay(day: number): void {
+		const next = nudgeDays.includes(day) ? nudgeDays.filter((d) => d !== day) : [...nudgeDays, day].sort();
+		updateSettings({ breakNudgeDays: next });
+	}
+
+	function setNudgeTime(key: 'breakNudgeStart' | 'breakNudgeEnd', value: string): void {
+		if (/^\d{2}:\d{2}$/.test(value)) updateSettings({ [key]: value });
+	}
+
+	async function allowNotifications(): Promise<void> {
+		notifyState = await allowNudgeNotifications();
+		if (notifyState === 'denied') notify('Notifications are blocked. Allow them in your browser’s site settings.');
+	}
 
 	function hourLabel(h: number): string {
 		if (h === 0) return '12 am';
@@ -317,6 +358,17 @@
 <section class="set-section">
 	<h2 class="section-label">Tracking &amp; prompts</h2>
 	<div class="card set-card">
+		<div class="set-row set-stack">
+			<div class="set-text">
+				<span class="set-label">Main goal</span>
+				<span class="muted small">Changing it switches the pain features on or off to suit</span>
+			</div>
+			<select class="goal-select" bind:value={goalValue} onchange={changeGoal} aria-label="Main goal">
+				{#each goalChoices as g (g.value)}
+					<option value={g.value}>{g.label}</option>
+				{/each}
+			</select>
+		</div>
 		{#each optionalFeatures as f (f.key)}
 			<div class="set-row">
 				<Toggle bind:checked={settings[f.key]} onchange={saveAll} label={f.label} hint={f.hint} />
@@ -328,6 +380,80 @@
 <section class="set-section">
 	<h2 class="section-label">Reminders</h2>
 	<div class="card set-card">
+		<div class="set-row">
+			<Toggle
+				bind:checked={() => settings.breakNudges ?? false, (v) => (settings.breakNudges = v)}
+				onchange={saveAll}
+				label="Workday break reminders"
+				hint="A micro-break prompt at set intervals, while the app or its tab is open"
+			/>
+		</div>
+		{#if settings.breakNudges}
+			<div class="set-row">
+				<span class="set-label">Every</span>
+				<Stepper
+					bind:value={() => settings.breakNudgeMinutes ?? NUDGE_DEFAULTS.minutes, (v) => (settings.breakNudgeMinutes = v)}
+					min={15}
+					max={120}
+					step={5}
+					label="Minutes between breaks"
+					format={(v) => `${v} min`}
+					onchange={saveAll}
+				/>
+			</div>
+			<div class="set-row">
+				<span class="set-label">Between</span>
+				<span class="nudge-times">
+					<input
+						type="time"
+						value={settings.breakNudgeStart ?? NUDGE_DEFAULTS.start}
+						onchange={(e) => setNudgeTime('breakNudgeStart', e.currentTarget.value)}
+						aria-label="Start of work hours"
+					/>
+					<span class="muted small">and</span>
+					<input
+						type="time"
+						value={settings.breakNudgeEnd ?? NUDGE_DEFAULTS.end}
+						onchange={(e) => setNudgeTime('breakNudgeEnd', e.currentTarget.value)}
+						aria-label="End of work hours"
+					/>
+				</span>
+			</div>
+			<div class="set-row">
+				<span class="set-label">On</span>
+				<span class="nudge-days" role="group" aria-label="Days">
+					{#each weekdayOrder as d (d)}
+						<button
+							type="button"
+							class="day-chip"
+							class:on={nudgeDays.includes(d)}
+							aria-pressed={nudgeDays.includes(d)}
+							aria-label={weekdayNames[d]}
+							onclick={() => toggleNudgeDay(d)}>{weekdayLetters[d]}</button
+						>
+					{/each}
+				</span>
+			</div>
+			<div class="set-row">
+				<div class="set-text">
+					<span class="set-label">Notify when in the background</span>
+					<span class="muted small">
+						{#if notifyState === 'granted'}
+							On. Shown when the app is open in another tab or behind other windows. Phones may pause it once the app is closed.
+						{:else if notifyState === 'unsupported'}
+							Not available here. You’ll see the prompt when you return to the app.
+						{:else if notifyState === 'denied'}
+							Blocked in browser settings. You’ll see the prompt when you return to the app.
+						{:else}
+							Otherwise the prompt shows when you return to the app.
+						{/if}
+					</span>
+				</div>
+				{#if notifyState === 'default'}
+					<button class="btn small" onclick={allowNotifications}>Allow</button>
+				{/if}
+			</div>
+		{/if}
 		{#if reminderAvailability === 'unsupported'}
 			<div class="set-row">
 				<div class="set-text">
@@ -577,6 +703,46 @@
 	}
 	.set-card {
 		padding: 0 1rem;
+	}
+	.goal-select {
+		margin-top: 0.5rem;
+		background: var(--surface);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 11px;
+		padding: 0.6rem 0.75rem;
+		font: inherit;
+		font-size: 0.95rem;
+	}
+	.nudge-times {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.nudge-times input {
+		width: auto;
+	}
+	.nudge-days {
+		display: inline-flex;
+		gap: 0.25rem;
+	}
+	.day-chip {
+		width: 2rem;
+		height: 2rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-size: 0.8rem;
+		font-weight: 700;
+		cursor: pointer;
+		padding: 0;
+	}
+	.day-chip.on {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: #fff;
 	}
 	.set-row {
 		display: flex;

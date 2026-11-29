@@ -4,6 +4,7 @@
 	import {
 		PAIN_AREAS,
 		addRoutine,
+		goalPreset,
 		settings,
 		starterRoutine,
 		updateSettings,
@@ -11,11 +12,44 @@
 	} from '$lib/stores.svelte';
 	import { buildTimeline, timelineTotal } from '$lib/timeline';
 	import { todayKey } from '$lib/time';
-	import type { PainArea, Routine } from '$lib/types';
+	import type { AppGoal, PainArea, Routine } from '$lib/types';
 
 	let { onclose }: { onclose: () => void } = $props();
 
 	type Area = PainArea | 'general';
+	type Focus = 'upper' | 'back-core' | 'hips-legs' | 'full';
+	type Step = 'goal' | 'areas' | 'starters' | 'done';
+
+	const goalOptions: { id: AppGoal; label: string; blurb: string }[] = [
+		{ id: 'recovery', label: 'Recover from pain or RSI', blurb: 'Pain scores, check-ins and dose changes that follow how you feel' },
+		{ id: 'prevention', label: 'Prevent desk strain', blurb: 'Quick breaks for neck, shoulders and wrists through the workday' },
+		{ id: 'flexibility', label: 'Flexibility & mobility', blurb: 'Regular stretching to move more freely' },
+		{ id: 'strength', label: 'Strength & stability', blurb: 'Isometric holds and band work you can build up' }
+	];
+
+	const focusOptions: { id: Focus; label: string }[] = [
+		{ id: 'upper', label: 'Neck, shoulders & arms' },
+		{ id: 'back-core', label: 'Back & core' },
+		{ id: 'hips-legs', label: 'Hips & legs' },
+		{ id: 'full', label: 'Whole body' }
+	];
+
+	const focusStarters: Record<'flexibility' | 'strength', Record<Focus, StarterRoutineKind[]>> = {
+		flexibility: {
+			upper: ['posture-fix', 'neck-shoulder-release', 'thoracic-outlet'],
+			'back-core': ['lower-back-relief', 'morning-mobility'],
+			'hips-legs': ['hip-opener', 'lower-body-reset', 'isometric-flexibility'],
+			full: ['full-body-mobility', 'morning-mobility', 'bedtime-wind-down']
+		},
+		strength: {
+			upper: ['band-isometrics', 'neck-shoulder-strength', 'wrist-forearm-strength'],
+			'back-core': ['core-isometrics'],
+			'hips-legs': ['loop-band-full-body', 'core-isometrics'],
+			full: ['loop-band-full-body', 'core-isometrics', 'pre-workout-warmup']
+		}
+	};
+
+	const preventionStarters: StarterRoutineKind[] = ['desk-reset', 'typing-break', 'neck-shoulder-release', 'posture-fix'];
 
 	const uid = $props.id();
 
@@ -43,7 +77,14 @@
 		'core-isometrics': { title: 'Core isometrics', description: 'Two rounds of core holds' },
 		'hip-opener': { title: 'Hip opener', description: 'Deep work for tight hips' },
 		'lower-body-reset': { title: 'Lower-body reset', description: 'Hips, legs and calves' },
-		'runner-recovery': { title: 'Runner’s recovery', description: 'Easy post-run release' }
+		'runner-recovery': { title: 'Runner’s recovery', description: 'Easy post-run release' },
+		'morning-mobility': { title: 'Morning mobility', description: 'Spine, hips and hamstrings to start the day' },
+		'full-body-mobility': { title: 'Full-body mobility', description: 'Head to toe in one easy flow' },
+		'bedtime-wind-down': { title: 'Bedtime wind-down', description: 'Slow floor stretches before sleep' },
+		'isometric-flexibility': { title: 'Isometric flexibility', description: 'Contract, then relax deeper into each stretch' },
+		'band-isometrics': { title: 'Mini-band isometrics', description: 'Shoulder and arm holds with a light band' },
+		'loop-band-full-body': { title: 'Loop band full body', description: 'Beginner band reps for arms, chest and legs' },
+		'pre-workout-warmup': { title: 'Pre-workout warm-up', description: 'Get warm before training' }
 	};
 
 	const recommendations: Record<Area, StarterRoutineKind[]> = {
@@ -68,8 +109,11 @@
 
 	const MAX_SHOWN = 4;
 
-	let step = $state<1 | 2 | 3>(1);
+	let step = $state<Step>('goal');
+	let goal = $state<AppGoal | null>(null);
 	let areas = $state<Area[]>([]);
+	let focus = $state<Focus[]>([]);
+	let nudgesOn = $state(false);
 	let selected = $state<StarterRoutineKind[]>([]);
 	let times = $state(5);
 	let cue = $state('');
@@ -78,14 +122,21 @@
 	let committed = false;
 	let body: HTMLDivElement | undefined = $state();
 
-	/** Starters for the chosen areas, in catalogue order, without repeats. */
+	/** Prevention has no second question, so it runs to three steps. */
+	const steps = $derived<Step[]>(goal === 'prevention' ? ['goal', 'starters', 'done'] : ['goal', 'areas', 'starters', 'done']);
+	const stepNumber = $derived(steps.indexOf(step) + 1);
+
+	/** Starters for the goal and chosen areas or focus, in list order, without repeats. */
 	const recommended = $derived.by(() => {
 		const kinds: StarterRoutineKind[] = [];
-		for (const area of areaOptions) {
-			if (!areas.includes(area.id)) continue;
-			for (const kind of recommendations[area.id]) {
-				if (!kinds.includes(kind)) kinds.push(kind);
-			}
+		const push = (list: StarterRoutineKind[]) => {
+			for (const kind of list) if (!kinds.includes(kind)) kinds.push(kind);
+		};
+		if (goal === 'prevention') push(preventionStarters);
+		else if (goal === 'flexibility' || goal === 'strength') {
+			for (const f of focusOptions) if (focus.includes(f.id)) push(focusStarters[goal][f.id]);
+		} else {
+			for (const area of areaOptions) if (areas.includes(area.id)) push(recommendations[area.id]);
 		}
 		return kinds.slice(0, MAX_SHOWN);
 	});
@@ -115,7 +166,17 @@
 		selected = selected.includes(kind) ? selected.filter((k) => k !== kind) : [...selected, kind];
 	}
 
-	function goTo(next: 1 | 2 | 3): void {
+	function toggleFocus(id: Focus): void {
+		focus = focus.includes(id) ? focus.filter((f) => f !== id) : [...focus, id];
+	}
+
+	function pickGoal(id: AppGoal): void {
+		goal = id;
+		if (id === 'prevention') toStarters();
+		else goTo('areas');
+	}
+
+	function goTo(next: Step): void {
 		step = next;
 		body?.closest('.modal-sheet')?.scrollTo({ top: 0 });
 	}
@@ -124,7 +185,7 @@
 		// Keep earlier picks that still apply; otherwise pre-select the first suggestion.
 		const kept = selected.filter((kind) => recommended.includes(kind));
 		selected = kept.length > 0 ? kept : recommended.slice(0, 1);
-		goTo(2);
+		goTo('starters');
 	}
 
 	function addChosen(): void {
@@ -141,13 +202,18 @@
 			addRoutine(routine);
 			return { title: titleOf(kind) };
 		});
-		updateSettings({ onboarded: true });
-		goTo(3);
+		updateSettings({ ...(goal ? goalPreset(goal) : {}), onboarded: true });
+		goTo('done');
 	}
 
 	function skip(): void {
-		updateSettings({ onboarded: true });
+		updateSettings({ ...(goal ? goalPreset(goal) : {}), onboarded: true });
 		onclose();
+	}
+
+	function turnOnNudges(): void {
+		nudgesOn = true;
+		updateSettings({ breakNudges: true });
 	}
 
 	/** ✕, Esc or a backdrop tap: close for now without marking setup done, unless routines were already added. */
@@ -158,15 +224,54 @@
 </script>
 
 {#snippet header()}
-	<p class="step-label muted small">Step {step} of 3</p>
+	<p class="step-label muted small">Step {stepNumber} of {steps.length}</p>
 	<h2 class="step-title">
-		{#if step === 1}Where do you want help?{:else if step === 2}Start with one or two{:else}You’re set{/if}
+		{#if step === 'goal'}What brings you here?{:else if step === 'areas'}{goal === 'recovery'
+				? 'Where does it hurt?'
+				: 'What do you want to work on?'}{:else if step === 'starters'}Start with one or two{:else}You’re set{/if}
 	</h2>
 {/snippet}
 
 <Modal onclose={dismiss} {header}>
 	<div class="body" bind:this={body}>
-		{#if step === 1}
+		{#if step === 'goal'}
+			<p class="muted small lead">This sets which features are on. You can change it later in Settings.</p>
+			<div class="rows" role="group" aria-label="Main goal">
+				{#each goalOptions as g (g.id)}
+					<button type="button" class="row" class:on={goal === g.id} onclick={() => pickGoal(g.id)}>
+						<span class="row-copy">
+							<strong>{g.label}</strong>
+							<span class="muted small">{g.blurb}</span>
+						</span>
+						<span class="chev" aria-hidden="true">›</span>
+					</button>
+				{/each}
+			</div>
+			<div class="footer">
+				<button type="button" class="btn ghost" onclick={skip}>Skip</button>
+			</div>
+		{:else if step === 'areas' && goal !== 'recovery'}
+			<p class="muted small lead">Pick any that apply.</p>
+			<div class="chips" role="group" aria-label="Focus">
+				{#each focusOptions as f (f.id)}
+					<button
+						type="button"
+						class="chip"
+						class:on={focus.includes(f.id)}
+						aria-pressed={focus.includes(f.id)}
+						onclick={() => toggleFocus(f.id)}
+					>
+						{f.label}
+					</button>
+				{/each}
+			</div>
+			<div class="footer">
+				<button type="button" class="btn ghost" onclick={skip}>Skip</button>
+				<span class="spacer"></span>
+				<button type="button" class="btn" onclick={() => goTo('goal')}>Back</button>
+				<button type="button" class="btn primary" disabled={focus.length === 0} onclick={toStarters}>Next</button>
+			</div>
+		{:else if step === 'areas'}
 			<p class="muted small lead">Pick any that apply. You can change everything later.</p>
 			<div class="chips" role="group" aria-label="Areas to help">
 				{#each areaOptions as area (area.id)}
@@ -184,9 +289,10 @@
 			<div class="footer">
 				<button type="button" class="btn ghost" onclick={skip}>Skip</button>
 				<span class="spacer"></span>
+				<button type="button" class="btn" onclick={() => goTo('goal')}>Back</button>
 				<button type="button" class="btn primary" disabled={areas.length === 0} onclick={toStarters}>Next</button>
 			</div>
-		{:else if step === 2}
+		{:else if step === 'starters'}
 			<div class="rows" role="group" aria-label="Starter routines">
 				{#each recommended as kind (kind)}
 					{@const on = selected.includes(kind)}
@@ -255,7 +361,7 @@
 			<div class="footer">
 				<button type="button" class="btn ghost" onclick={skip}>Skip</button>
 				<span class="spacer"></span>
-				<button type="button" class="btn" onclick={() => goTo(1)}>Back</button>
+				<button type="button" class="btn" onclick={() => goTo(goal === 'prevention' ? 'goal' : 'areas')}>Back</button>
 				<button type="button" class="btn primary" disabled={chosen.length === 0} onclick={addChosen}>Add routines</button>
 			</div>
 		{:else}
@@ -267,8 +373,24 @@
 					<li>{item.title}</li>
 				{/each}
 			</ul>
-			<p class="note">Home will ask you to rate a few everyday tasks. That’s your starting point, so you can see progress later.</p>
-			<p class="note">After each session, a quick pain score (0–10) lets the app suggest when to step up or ease off.</p>
+			{#if !goal || goal === 'recovery'}
+				<p class="note">Home will ask you to rate a few everyday tasks. That’s your starting point, so you can see progress later.</p>
+				<p class="note">After each session, a quick pain score (0–10) lets the app suggest when to step up or ease off.</p>
+			{:else}
+				{#if goal === 'prevention'}
+					<p class="note">Short breaks through the day do the most good. The app can remind you while it’s open.</p>
+					{#if nudgesOn}
+						<p class="note"><strong>✓ Break reminders on:</strong> every 45 minutes, 9–5 on weekdays. Change it in Settings.</p>
+					{:else}
+						<button type="button" class="btn small nudge-btn" onclick={turnOnNudges}>Remind me to take breaks</button>
+					{/if}
+				{:else if goal === 'flexibility'}
+					<p class="note">Ease into each stretch without pain. Range builds over a few weeks of regular practice.</p>
+				{:else}
+					<p class="note">When a routine feels easy, the editor suggests stepping up. Add the weight or band to a move’s Load field to track it.</p>
+				{/if}
+				<p class="note muted">Pain tracking is off for this goal. Turn it on in Settings if something starts to ache.</p>
+			{/if}
 			<div class="footer">
 				<span class="spacer"></span>
 				<button type="button" class="btn primary" onclick={onclose}>Go to Home</button>
@@ -409,7 +531,16 @@
 		gap: 0.4rem;
 	}
 
-	/* step 3 */
+	.chev {
+		flex: none;
+		color: var(--muted);
+		font-size: 1.3rem;
+	}
+	.nudge-btn {
+		margin-bottom: 0.6rem;
+	}
+
+	/* done */
 	.added {
 		margin: 0 0 0.85rem;
 		padding-left: 1.2rem;
