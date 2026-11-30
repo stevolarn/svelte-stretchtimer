@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { painLog, routines, sessions, settings, startFocus, addMovesToRoutine, stretchFromStock, newRoutine, FOCUS_ID } from '$lib/stores.svelte';
+	import { painLog, routines, sessions, settings, deleteSession, startFocus, addMovesToRoutine, stretchFromStock, newRoutine, FOCUS_ID } from '$lib/stores.svelte';
 	import { focusMoves, BASIC_EQUIPMENT, FOCUS_BLURB } from '$lib/focus';
 	import { routineEquipment } from '$lib/stockTags';
 	import { buildTimeline, timelineTotal, stretchDurationLabel } from '$lib/timeline';
@@ -623,6 +623,13 @@
 								<MuscleChips muscles={a.muscles} limit={5} />
 								{#if a.estimated}<span class="small muted est">Moves as the routine is now</span>{/if}
 							</span>
+							<button
+								type="button"
+								class="btn ghost small del"
+								aria-label={`Delete ${a.name} session`}
+								title="Delete session"
+								onclick={() => deleteSession(a)}>✕</button
+							>
 						</div>
 					{/if}
 				{/each}
@@ -737,6 +744,8 @@
 	.session .badge.done { background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); color: var(--accent); }
 	.moves { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.est { font-style: italic; }
+	.session { cursor: default; }
+	.del { flex: none; align-self: flex-start; margin: -0.25rem -0.4rem 0 0; color: var(--muted); }
 	.cell.did { box-shadow: inset 0 0 0 2px var(--accent); }
 	.note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.cell.practice.did { box-shadow: none; }

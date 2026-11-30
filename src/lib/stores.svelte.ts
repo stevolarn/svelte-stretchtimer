@@ -1159,6 +1159,37 @@ export function logSession(entry: Omit<SessionEntry, 'date' | 'at'>, now: Date =
 	return at;
 }
 
+/**
+ * Delete one played session from history (e.g. a test play): its session log, one of the routine's
+ * plays that day, and the streak day if nothing else was played then. Shows an Undo toast.
+ */
+export function deleteSession(item: { routineId: string; date: string; at: number; older?: boolean; name?: string }): void {
+	const before = {
+		sessions: [...sessions],
+		completions: new Map(routines.map((r) => [r.id, r.completions ? [...r.completions] : undefined])),
+		streak: [...streak.completedDates]
+	};
+	if (!item.older) {
+		const i = sessions.findIndex((x) => x.at === item.at && x.routineId === item.routineId);
+		if (i >= 0) sessions.splice(i, 1);
+	}
+	const r = getRoutine(item.routineId);
+	const ci = r?.completions?.lastIndexOf(item.date) ?? -1;
+	if (r?.completions && ci >= 0) r.completions = r.completions.filter((_, k) => k !== ci);
+	const stillPlayed = sessions.some((x) => x.date === item.date) || routines.some((x) => x.completions?.includes(item.date));
+	if (!stillPlayed) streak.completedDates = streak.completedDates.filter((d) => d !== item.date);
+	saveAll();
+	showToast(`Deleted ${item.name ? `“${item.name}”` : 'session'}`, {
+		action: 'Undo',
+		onAction: () => {
+			sessions.splice(0, sessions.length, ...before.sessions);
+			for (const x of routines) if (before.completions.has(x.id)) x.completions = before.completions.get(x.id);
+			streak.completedDates = before.streak;
+			saveAll();
+		}
+	});
+}
+
 /** Record how the latest session of this routine felt (finish screen); null clears it. */
 export function setSessionFeel(routineId: string, at: number, feel: SessionFeel | null): void {
 	const last = sessions.findLast((s) => s.at === at && s.routineId === routineId);
