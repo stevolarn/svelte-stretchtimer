@@ -7,6 +7,7 @@
 		duplicateRoutine,
 		newRoutine,
 		recentPainAreas,
+		rehab,
 		routines,
 		sessions,
 		settings,
@@ -202,6 +203,14 @@
 	{/if}
 </div>
 
+<a class="card rehab-link" href="/plan">
+	<span class="rehab-link-copy">
+		<strong>Rehab plan</strong>
+		<span class="muted small">{rehab.plan ? 'Your stages, criteria and moves for each sore area' : 'Staged moves for each sore area, moving up as pain settles'}</span>
+	</span>
+	<span class="rehab-link-go" aria-hidden="true">›</span>
+</a>
+
 {#if routines.length > 3}
 	<div class="routine-tools">
 		<input type="search" bind:value={query} placeholder="Search routines" aria-label="Search routines" />
@@ -360,3 +369,12 @@
 {#if previewStretch}
 	<StretchDetailModal stretch={previewStretch} onclose={() => (previewStretch = null)} />
 {/if}
+
+<style>
+	.rehab-link {
+		display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: inherit;
+		padding-block: 0.7rem; margin-bottom: 0.75rem; min-width: 0;
+	}
+	.rehab-link-copy { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
+	.rehab-link-go { color: var(--accent); font-size: 1.3rem; line-height: 1; }
+</style>

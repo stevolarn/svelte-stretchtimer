@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { lessons, goalGuides, goalOrder } from '$lib/lessons';
-	import { settings } from '$lib/stores.svelte';
+	import { rehab, settings } from '$lib/stores.svelte';
 
 	const myGoal = $derived(settings.goal ?? 'recovery');
 	const otherGoals = $derived(goalOrder.filter((g) => g !== myGoal));
@@ -44,6 +44,9 @@
 			<span class="chevron" aria-hidden="true">›</span>
 		</summary>
 		<div class="content">
+			{#if g.goal === 'recovery'}
+				<a class="btn small plan-cta" href="/plan">{rehab.plan ? 'Open your rehab plan ›' : 'Start a rehab plan ›'}</a>
+			{/if}
 			{#each [['What to do', g.what], ['How much', g.dose], ['How to progress', g.progress], ['What to expect', g.expect]] as [label, items]}
 				<p class="section-label">{label}</p>
 				<ul class="points">
@@ -111,6 +114,7 @@
 </p>
 
 <style>
+	.plan-cta { display: inline-block; margin: 0.25rem 0 0.5rem; text-decoration: none; }
 	.back-link {
 		display: inline-flex;
 		align-items: center;
