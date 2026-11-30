@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { painLog, routines, sessions, settings, deleteSession, startFocus, addMovesToRoutine, stretchFromStock, newRoutine, FOCUS_ID } from '$lib/stores.svelte';
+	import { painLog, routines, sessions, settings, deleteSession, deletePainEntryWithUndo, startFocus, addMovesToRoutine, stretchFromStock, newRoutine, FOCUS_ID } from '$lib/stores.svelte';
 	import { focusMoves, BASIC_EQUIPMENT, FOCUS_BLURB } from '$lib/focus';
 	import { routineEquipment } from '$lib/stockTags';
 	import { buildTimeline, timelineTotal, stretchDurationLabel } from '$lib/timeline';
@@ -601,7 +601,8 @@
 					{#if r.kind === 'pain'}
 						{@const e = r.e}
 						{@const after = routineName(e.routineId)}
-						<button type="button" class="entry card" onclick={() => (editing = e)}>
+						<div class="entry card">
+						<button type="button" class="open" aria-label={`Edit pain ${e.score} entry`} onclick={() => (editing = e)}>
 							<span class="badge" style:background={painColor(e.score)}>{e.score}</span>
 							<span class="body">
 								<span class="small muted">{timeLabel(e.at)}{after ? ` · after ${after}` : ''}</span>
@@ -612,6 +613,14 @@
 								{#if e.note}<span class="small note">{e.note}</span>{/if}
 							</span>
 						</button>
+						<button
+							type="button"
+							class="btn ghost small del"
+							aria-label={`Delete pain ${e.score} entry`}
+							title="Delete entry"
+							onclick={() => deletePainEntryWithUndo(e.at)}>✕</button
+						>
+						</div>
 					{:else}
 						{@const a = r.a}
 						<div class="entry card session">
@@ -748,6 +757,11 @@
 	.moves { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.est { font-style: italic; }
 	.session { cursor: default; }
+	.entry:has(.open) { cursor: default; }
+	.open {
+		display: flex; gap: 0.75rem; flex: 1; min-width: 0; align-items: flex-start; text-align: left;
+		font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+	}
 	.del { flex: none; align-self: flex-start; margin: -0.25rem -0.4rem 0 0; color: var(--muted); }
 	.cell.did { box-shadow: inset 0 0 0 2px var(--accent); }
 	.note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

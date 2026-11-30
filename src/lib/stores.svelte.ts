@@ -854,6 +854,22 @@ export function deletePainEntry(at: number): void {
 	savePain(painLog);
 }
 
+/** Delete a pain entry and offer an Undo toast that puts it back. */
+export function deletePainEntryWithUndo(at: number): void {
+	const i = painLog.findIndex((p) => p.at === at);
+	if (i === -1) return;
+	const [removed] = painLog.splice(i, 1);
+	savePain(painLog);
+	showToast(`Deleted pain ${removed.score}/10`, {
+		action: 'Undo',
+		onAction: () => {
+			if (painLog.some((p) => p.at === removed.at)) return;
+			painLog.splice(Math.min(i, painLog.length), 0, removed);
+			savePain(painLog);
+		}
+	});
+}
+
 /** Record how the pain is right now (0-10), and optionally where. */
 export function logPain(score: number, routineId: string | null, gentle = false, areas: PainArea[] = []): void {
 	const where = [...new Set(areas.filter(isPainArea))];
