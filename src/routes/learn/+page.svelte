@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
-	import { lessons } from '$lib/lessons';
+	import { lessons, goalGuides, goalOrder } from '$lib/lessons';
+	import { settings } from '$lib/stores.svelte';
+
+	const myGoal = $derived(settings.goal ?? 'recovery');
+	const otherGoals = $derived(goalOrder.filter((g) => g !== myGoal));
+	const lessonTitle = (id: string) => lessons.find((l) => l.id === id)?.title ?? id;
 
 	const evidenceLabel = {
 		strong: 'Strong evidence',
@@ -10,7 +15,7 @@
 
 	function openFromHash() {
 		const id = decodeURIComponent(location.hash.slice(1));
-		if (!id || !lessons.some((l) => l.id === id)) return;
+		if (!id || !(lessons.some((l) => l.id === id) || id.startsWith('plan-'))) return;
 		const el = document.getElementById(id);
 		if (el instanceof HTMLDetailsElement) {
 			el.open = true;
@@ -28,6 +33,53 @@
 <h1 class="page-title">Learn</h1>
 <p class="muted">Short, honest notes on what helps.</p>
 
+{#snippet guide(g: (typeof goalGuides)[keyof typeof goalGuides], open: boolean)}
+	<details id={`plan-${g.goal}`} class="card lesson plan" {open}>
+		<summary>
+			<span class="head">
+				<span class="title">{g.title}</span>
+				<span class="muted small">{g.aim}</span>
+				<span class="badge evidence {g.evidence}">{evidenceLabel[g.evidence]}</span>
+			</span>
+			<span class="chevron" aria-hidden="true">›</span>
+		</summary>
+		<div class="content">
+			{#each [['What to do', g.what], ['How much', g.dose], ['How to progress', g.progress], ['What to expect', g.expect]] as [label, items]}
+				<p class="section-label">{label}</p>
+				<ul class="points">
+					{#each items as item}
+						<li>{item}</li>
+					{/each}
+				</ul>
+			{/each}
+			{#if g.related.length}
+				<p class="section-label">Read next</p>
+				<ul class="sources small">
+					{#each g.related as id}
+						<li><a href={`/learn#${id}`}>{lessonTitle(id)}</a></li>
+					{/each}
+				</ul>
+			{/if}
+			<p class="section-label">Sources</p>
+			<ul class="sources small">
+				{#each g.sources as src}
+					<li><a href={src.url} target="_blank" rel="noopener">{src.label}</a></li>
+				{/each}
+			</ul>
+		</div>
+	</details>
+{/snippet}
+
+<h2 class="section-label group">Your plan</h2>
+{@render guide(goalGuides[myGoal], true)}
+<p class="muted small change-goal">Change your goal in <a href="/settings">Settings</a>.</p>
+
+<h2 class="section-label group">Other goals</h2>
+{#each otherGoals as g (g)}
+	{@render guide(goalGuides[g], false)}
+{/each}
+
+<h2 class="section-label group">Notes</h2>
 <div class="lessons">
 	{#each lessons as lesson (lesson.id)}
 		<details id={lesson.id} class="card lesson">
@@ -77,7 +129,29 @@
 	}
 
 	.lessons {
-		margin-top: 1rem;
+		margin-top: 0.5rem;
+	}
+
+	.group {
+		margin: 1.25rem 0 0.5rem;
+	}
+
+	.change-goal {
+		margin: -0.25rem 0 0;
+	}
+
+	.change-goal a {
+		color: var(--accent);
+	}
+
+	.points {
+		margin: 0;
+		padding-left: 1.1rem;
+	}
+
+	.points li {
+		margin-top: 0.4rem;
+		line-height: 1.5;
 	}
 
 	.lesson {

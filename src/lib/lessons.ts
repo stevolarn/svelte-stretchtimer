@@ -2,6 +2,8 @@
 // Content is drawn from docs/research.md. It is general guidance, not a
 // diagnosis, and the evidence rating on each lesson is deliberately modest.
 
+import type { AppGoal } from './types.ts';
+
 export interface Lesson {
 	id: string;
 	title: string;
@@ -240,3 +242,216 @@ export function lessonOfWeek(today: string): Lesson {
 	const n = lessons.length;
 	return lessons[((week % n) + n) % n];
 }
+
+/** A plan for one of the app's goals: what to do, how much, and how to progress. */
+export interface GoalGuide {
+	goal: AppGoal;
+	title: string;
+	/** One line on what success looks like. */
+	aim: string;
+	what: string[];
+	dose: string[];
+	progress: string[];
+	expect: string[];
+	evidence: Lesson['evidence'];
+	/** Lesson ids worth reading next. */
+	related: string[];
+	sources: { label: string; url: string }[];
+}
+
+export const goalGuides: Record<AppGoal, GoalGuide> = {
+	recovery: {
+		goal: 'recovery',
+		title: 'Recovering from RSI or desk pain',
+		aim: 'Less pain and easier everyday tasks, by loading the sore area steadily rather than resting it completely.',
+		what: [
+			'Make gentle strengthening the core of your routine, with stretches and glides as comfort extras. Strengthening has the better evidence for neck, shoulder and elbow pain.',
+			'Pick 2 or 3 everyday tasks that are hard right now (such as typing for an hour or carrying shopping) and score them in the function check. These are what you are really trying to improve.',
+			'Keep using your hands and arms, but vary tasks and break up long stints of one grip.'
+		],
+		dose: [
+			'Little and often: most days, even 2 to 10 minutes. In one trial, 2 minutes a day, 5 days a week, cut neck and shoulder pain about as much as 12 minutes.',
+			'Pain during exercise up to about 5 out of 10 is fine if it is back to normal by the next morning. The pain rating after each routine and the morning check track this for you.'
+		],
+		progress: [
+			'When a routine feels easy and pain stays green or amber, step it up a little: a few seconds longer on holds, 2 more reps (up to about 15), then a firmer band or heavier weight. The app suggests this when you are ready.',
+			'If pain goes red (6 or more) or has not settled by the next morning, ease back one step rather than stopping. Two or three steady weeks matter more than one hard session.',
+			'Re-score your function check every week or two. A change of about 2 points out of 10 is the size that usually means real progress.'
+		],
+		expect: [
+			'Trials usually run for 8 to 12 weeks, and change tends to be gradual. Ups and downs from week to week are normal.',
+			'Tennis elbow in particular often takes months to settle, even with the right approach.',
+			'If you are no better after about 6 weeks of steady work, or numbness, weakness or night pain appear, get it checked.'
+		],
+		evidence: 'moderate',
+		related: ['loading', 'pain-rule', 'modify-dont-avoid', 'when-to-get-checked'],
+		sources: [
+			{
+				label: 'Cochrane 2015: exercises for mechanical neck disorders',
+				url: 'https://www.cochrane.org/evidence/CD004250_exercises-mechanical-neck-disorders'
+			},
+			{
+				label: 'Andersen 2011: small daily amounts of resistance training',
+				url: 'https://research.regionh.dk/da/publications/effectiveness-of-small-daily-amounts-of-progressive-resistance-tr/'
+			},
+			{
+				label: 'BMJ 2011: the pain-monitoring model',
+				url: 'https://www.bmj.com/content/342/bmj.d2687.full.pdf'
+			},
+			{
+				label: 'Farrar 2001: what a meaningful change in pain looks like',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/11690728/'
+			},
+			{
+				label: 'APTA clinical guideline: lateral elbow pain',
+				url: 'https://www.apta.org/patient-care/evidence-based-practice-resources/cpgs/lateral-elbow-pain-and-muscle-function-impairments'
+			}
+		]
+	},
+	prevention: {
+		goal: 'prevention',
+		title: 'Staying pain-free at a desk',
+		aim: 'Keep neck, shoulders and arms comfortable through long working weeks.',
+		what: [
+			'A little strengthening for the neck, shoulders and upper back is the best-supported habit. Short band or isometric routines count.',
+			'If you change one thing at your desk, support your forearms and use a mouse that suits your hand. Together they roughly halved neck and shoulder problems in trials. Sit-stand desks alone showed no effect.',
+			'Short movement breaks help you feel fresher and less tired. They have not been shown to prevent pain on their own, so treat them as comfort, not protection.'
+		],
+		dose: [
+			'Strengthening: a few minutes on most weekdays. In office workers, 2 to 12 minutes a day, 5 days a week, worked.',
+			'Breaks: no interval is proven best. A minute or two every 30 to 60 minutes of steady desk work is a sensible starting point, and the break reminder in Settings can prompt you.'
+		],
+		progress: [
+			'Once a routine feels easy, add a little: longer holds, a few more reps or a firmer band.',
+			'Tie your routine to something you already do, like your first coffee, so it survives busy weeks.',
+			'If aches start, switch your goal to Recovery so the app tracks pain and suggests easing off.'
+		],
+		expect: [
+			'Prevention is quiet: success looks like nothing happening. Your streak and weekly minutes are the things to watch.',
+			'Stress and heavy workloads are the most consistent risk factors, so busy periods are when the habit matters most.'
+		],
+		evidence: 'moderate',
+		related: ['arm-support-mouse', 'if-then', 'stress-sleep-pacing', 'loading'],
+		sources: [
+			{
+				label: 'Cochrane 2018: ergonomic interventions for office workers',
+				url: 'https://www.cochrane.org/evidence/CD008570_ergonomic-interventions-preventing-work-related-musculoskeletal-disorders-upper-limb-and-neck-among-office'
+			},
+			{
+				label: '2024 review: strengthening for office workers with neck pain',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/38219373/'
+			},
+			{
+				label: 'Cochrane: work break schedules',
+				url: 'https://www.cochrane.org/evidence/CD012886_work-break-schedules-preventing-musculoskeletal-symptoms-and-disorders-healthy-workers'
+			},
+			{
+				label: 'Albulescu 2022: micro-breaks and wellbeing',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/36044424/'
+			},
+			{
+				label: 'Review of risk factors for neck pain',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/39764644/'
+			}
+		]
+	},
+	flexibility: {
+		goal: 'flexibility',
+		title: 'Becoming more flexible',
+		aim: 'More range of movement, built up with regular stretching over weeks.',
+		what: [
+			'Static stretches (holding a position) and contract-relax stretches (tense the muscle gently for a few seconds, relax, then ease further) give the biggest long-term gains. Bouncing or swinging stretches do less for range.',
+			'Stretch to a point of clear tension, not pain. A strong but tolerable pull is enough.',
+			'Pick the 2 or 3 areas you most want to improve and give them most of your time, rather than spreading thinly over everything.'
+		],
+		dose: [
+			'Aim for most days of the week. One review found at least 5 days a week and at least 5 minutes per muscle group per week worked well, with weekly total time mattering more than how long a single session lasts.',
+			'The ACSM suggests holding each stretch for 10 to 30 seconds and repeating it to reach about 60 seconds in total. A larger 2024 review found the exact dose mattered less than simply stretching regularly.'
+		],
+		progress: [
+			'Hold a little longer or ease slightly deeper as the stretch gets easier. The app can step up hold times for you.',
+			'Check your range now and then on a fixed test, such as reaching towards your toes, so you can see change.',
+			'Warm muscles stretch more easily, so after a walk or a workout is a good time.'
+		],
+		expect: [
+			'Range usually improves noticeably within 4 to 8 weeks of regular stretching.',
+			'Much of the early gain is your body tolerating the stretch better, not the muscle getting longer. That still counts as real progress.',
+			'Gains fade slowly if you stop, so keep a lighter maintenance routine once you are happy.',
+			'Stretching on its own has not been shown to prevent injuries, so pair it with some strengthening if that matters to you.'
+		],
+		evidence: 'moderate',
+		related: ['one-miss', 'if-then'],
+		sources: [
+			{
+				label: 'Konrad 2024: long-term effects of stretching on range of motion',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/37301370/'
+			},
+			{
+				label: 'Thomas 2018: stretching type, duration and range of motion',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/29506306/'
+			},
+			{
+				label: 'Weppler 2010: stretch tolerance or longer muscles?',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/20075147/'
+			},
+			{
+				label: '2025 review: what happens when you stop stretching',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/41269471/'
+			},
+			{
+				label: 'ACSM 2011 position stand: exercise for healthy adults',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/21694556/'
+			}
+		]
+	},
+	strength: {
+		goal: 'strength',
+		title: 'Getting stronger',
+		aim: 'Steadily increase what your muscles can handle by doing a bit more over time.',
+		what: [
+			'Work each major area against resistance: body weight, bands or weights. Holding a position (isometrics) and moving through a range both build strength.',
+			'Pick a few exercises and stick with them for several weeks, so you can see and measure progress.',
+			'End most sets with 1 to 3 reps still in reserve. Going to complete failure is not needed.'
+		],
+		dose: [
+			'Train each muscle group 2 to 3 times a week. Health guidelines recommend strengthening on at least 2 days a week.',
+			'Start with 1 to 3 sets of 8 to 15 reps (or a few steady holds). More weekly sets give somewhat bigger gains, but even one set a session works for beginners.'
+		],
+		progress: [
+			'Progressive overload is the key: when you can do the top of your rep range with good form, add reps, a set, a longer hold or more resistance.',
+			'Change one thing at a time, by a small step. The app can do this for you when a routine starts to feel easy.',
+			'Leave a day between hard sessions for the same muscles, and ease back for a week if everything feels heavy.'
+		],
+		expect: [
+			'Beginners often get stronger within 2 to 4 weeks, mostly as the nervous system learns the movement. Visible muscle change takes longer, often 6 to 8 weeks or more.',
+			'Progress slows as you get stronger, which is normal.',
+			'Strength training cut sports injuries to under a third in one review, far more than stretching did.'
+		],
+		evidence: 'strong',
+		related: ['loading', 'one-miss', 'if-then'],
+		sources: [
+			{
+				label: 'ACSM 2009 position stand: progression in resistance training',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/19204579/'
+			},
+			{
+				label: 'Grgic 2018: training frequency and strength gains',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/29470825/'
+			},
+			{
+				label: 'Ralston 2017: weekly sets and strength gains',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/28755103/'
+			},
+			{
+				label: 'WHO 2020 guidelines on physical activity',
+				url: 'https://www.who.int/publications/i/item/9789240015128'
+			},
+			{
+				label: 'Lauersen 2014: exercise to prevent sports injuries',
+				url: 'https://pubmed.ncbi.nlm.nih.gov/24100287/'
+			}
+		]
+	}
+};
+
+export const goalOrder: AppGoal[] = ['recovery', 'prevention', 'flexibility', 'strength'];

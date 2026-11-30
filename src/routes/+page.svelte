@@ -696,7 +696,7 @@
 	</section>
 {/if}
 
-<p class="learn-link small"><a href="/learn">{rsiGoal ? 'Learn: what helps RSI and why ›' : 'Learn: how stretching and loading work ›'}</a></p>
+<p class="learn-link small"><a href={`/learn#plan-${settings.goal ?? 'recovery'}`}>Your plan: what to do and how to progress ›</a></p>
 
 {#if showOnboarding}
 	<Onboarding onclose={() => (showOnboarding = false)} />
