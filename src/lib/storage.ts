@@ -1,4 +1,4 @@
-import type { ProgressCheck, FunctionCheck, MorningCheck, PainEntry, SessionEntry, Routine, Settings, StreakState, StorageSnapshot } from './types.ts';
+import type { RehabPlan, ProgressCheck, FunctionCheck, MorningCheck, PainEntry, SessionEntry, Routine, Settings, StreakState, StorageSnapshot } from './types.ts';
 
 const ROUTINES_KEY = 'stretchTimer.routines';
 const SETTINGS_KEY = 'stretchTimer.settings';
@@ -9,6 +9,7 @@ const SESSIONS_KEY = 'stretchTimer.sessions';
 const MORNING_KEY = 'stretchTimer.morning';
 const FUNCTION_KEY = 'stretchTimer.function';
 const PROGRESS_KEY = 'stretchTimer.progressChecks';
+const REHAB_KEY = 'stretchTimer.rehab';
 const PHOTO_DB = 'stretch-timer';
 const PHOTO_STORE = 'photos';
 
@@ -122,6 +123,54 @@ export function loadProgressChecks(): ProgressCheck[] {
 }
 export function saveProgressChecks(checks: ProgressCheck[]): void {
 	saveJSON(PROGRESS_KEY, checks);
+}
+
+const REHAB_AREA_IDS = ['tennis-elbow', 'golfers-elbow', 'wrist-hand', 'thumb', 'neck', 'shoulder', 'chest-upper-back'];
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isStage = (v: unknown): v is 1 | 2 | 3 | 4 => v === 1 || v === 2 || v === 3 || v === 4;
+
+/** A stored or backed-up rehab plan, if it looks valid (bad areas are dropped). */
+export function cleanRehabPlan(raw: unknown): RehabPlan | null {
+	if (!raw || typeof raw !== 'object') return null;
+	const p = raw as Record<string, unknown>;
+	if (!isDay(p.started) || typeof p.routineId !== 'string' || !Array.isArray(p.areas)) return null;
+	const areas: RehabPlan['areas'] = [];
+	for (const a of p.areas) {
+		if (!a || typeof a !== 'object') continue;
+		const { area, side, stage, stageStart, stageAt, answered, backAnswered, history } = a as Record<string, unknown>;
+		if (typeof area !== 'string' || !REHAB_AREA_IDS.includes(area) || areas.some((x) => x.area === area)) continue;
+		if (!isStage(stage) || !isDay(stageStart)) continue;
+		areas.push({
+			area: area as RehabPlan['areas'][number]['area'],
+			stage,
+			stageStart,
+			...((side === 'left' || side === 'right' || side === 'both') && { side }),
+			...(typeof stageAt === 'number' && Number.isFinite(stageAt) && { stageAt }),
+			...(isDay(answered) && { answered }),
+			...(isDay(backAnswered) && { backAnswered }),
+			history: Array.isArray(history)
+				? history
+						.filter((h) => h && isDay(h.date) && isStage(h.from) && isStage(h.to))
+						.map((h) => ({ date: h.date, from: h.from, to: h.to, reason: typeof h.reason === 'string' ? h.reason.slice(0, 200) : '' }))
+						.slice(-20)
+				: []
+		});
+	}
+	return areas.length ? { started: p.started, routineId: p.routineId, areas } : null;
+}
+
+export function loadRehab(): RehabPlan | null {
+	return cleanRehabPlan(loadJSON<unknown>(REHAB_KEY, null));
+}
+export function saveRehab(plan: RehabPlan | null): void {
+	if (plan) saveJSON(REHAB_KEY, plan);
+	else {
+		try {
+			localStorage.removeItem(REHAB_KEY);
+		} catch {
+			// unavailable
+		}
+	}
 }
 
 export function loadStreak(): StreakState {

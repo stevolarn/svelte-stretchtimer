@@ -7,12 +7,14 @@
 		goalPreset,
 		settings,
 		starterRoutine,
+		startRehab,
 		updateSettings,
 		type StarterRoutineKind
 	} from '$lib/stores.svelte';
+	import { REHAB_AREAS, areasForPain } from '$lib/rehab';
 	import { buildTimeline, timelineTotal } from '$lib/timeline';
 	import { todayKey } from '$lib/time';
-	import type { AppGoal, PainArea, Routine } from '$lib/types';
+	import type { AppGoal, PainArea, RehabArea, Routine } from '$lib/types';
 
 	let { onclose }: { onclose: () => void } = $props();
 
@@ -115,6 +117,9 @@
 	let focus = $state<Focus[]>([]);
 	let nudgesOn = $state(false);
 	let selected = $state<StarterRoutineKind[]>([]);
+	let rehabOn = $state(false);
+	let rehabAreas = $state<RehabArea[]>([]);
+	let rehabSeeded = false;
 	let times = $state(5);
 	let cue = $state('');
 	let fallback = $state<'micro' | 'gentle'>('micro');
@@ -154,6 +159,9 @@
 	/** Chosen starters in the order they are listed, so the first one is the top row. */
 	const chosen = $derived(recommended.filter((kind) => selected.includes(kind)));
 
+	/** A rehab plan is on for recovery when the toggle is ticked and at least one area is picked. */
+	const rehabReady = $derived(goal === 'recovery' && rehabOn && rehabAreas.length > 0);
+
 	function titleOf(kind: StarterRoutineKind): string {
 		return starterCopy[kind]?.title ?? kind;
 	}
@@ -185,14 +193,26 @@
 		// Keep earlier picks that still apply; otherwise pre-select the first suggestion.
 		const kept = selected.filter((kind) => recommended.includes(kind));
 		selected = kept.length > 0 ? kept : recommended.slice(0, 1);
+		if (goal === 'recovery' && !rehabSeeded) {
+			// Pre-tick the rehab plan when the chosen pain areas map to any rehab area.
+			rehabSeeded = true;
+			rehabAreas = areasForPain(areas.filter((a): a is PainArea => a !== 'general'));
+			rehabOn = rehabAreas.length > 0;
+		}
 		goTo('starters');
 	}
 
+	function toggleRehabArea(id: RehabArea): void {
+		rehabAreas = rehabAreas.includes(id) ? rehabAreas.filter((a) => a !== id) : [...rehabAreas, id];
+	}
+
 	function addChosen(): void {
-		if (committed || chosen.length === 0) return;
+		if (committed || (chosen.length === 0 && !rehabReady)) return;
 		committed = true;
 		const note = cue.trim();
-		added = chosen.map((kind, i) => {
+		const rehabItems: { title: string }[] = [];
+		if (rehabReady && startRehab(rehabAreas.map((area) => ({ area })))) rehabItems.push({ title: 'Rehab plan' });
+		const starterItems = chosen.map((kind, i) => {
 			const routine: Routine = {
 				...starterRoutine(kind),
 				frequency: { per: 'week', times, since: todayKey() }
@@ -202,6 +222,7 @@
 			addRoutine(routine);
 			return { title: titleOf(kind) };
 		});
+		added = [...rehabItems, ...starterItems];
 		updateSettings({ ...(goal ? goalPreset(goal) : {}), onboarded: true });
 		goTo('done');
 	}
@@ -294,6 +315,15 @@
 			</div>
 		{:else if step === 'starters'}
 			<div class="rows" role="group" aria-label="Starter routines">
+				{#if goal === 'recovery'}
+					<button type="button" class="row" class:on={rehabOn} aria-pressed={rehabOn} onclick={() => (rehabOn = !rehabOn)}>
+						<span class="box" aria-hidden="true">{rehabOn ? '✓' : ''}</span>
+						<span class="row-copy">
+							<strong>Follow a rehab plan</strong>
+							<span class="muted small">Staged moves for each sore area; each moves up when pain allows</span>
+						</span>
+					</button>
+				{/if}
 				{#each recommended as kind (kind)}
 					{@const on = selected.includes(kind)}
 					<button type="button" class="row" class:on aria-pressed={on} onclick={() => toggleStarter(kind)}>
@@ -306,6 +336,25 @@
 					</button>
 				{/each}
 			</div>
+
+			{#if goal === 'recovery' && rehabOn}
+				<div class="block">
+					<span class="block-label" id="{uid}-rehab">Which areas?</span>
+					<div class="chips" role="group" aria-labelledby="{uid}-rehab">
+						{#each REHAB_AREAS as area (area.id)}
+							<button
+								type="button"
+								class="chip"
+								class:on={rehabAreas.includes(area.id)}
+								aria-pressed={rehabAreas.includes(area.id)}
+								onclick={() => toggleRehabArea(area.id)}
+							>
+								{area.label}
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
 
 			<div class="block">
 				<div class="block-head">
@@ -362,7 +411,7 @@
 				<button type="button" class="btn ghost" onclick={skip}>Skip</button>
 				<span class="spacer"></span>
 				<button type="button" class="btn" onclick={() => goTo(goal === 'prevention' ? 'goal' : 'areas')}>Back</button>
-				<button type="button" class="btn primary" disabled={chosen.length === 0} onclick={addChosen}>Add routines</button>
+				<button type="button" class="btn primary" disabled={chosen.length === 0 && !rehabReady} onclick={addChosen}>Add routines</button>
 			</div>
 		{:else}
 			<p class="muted small lead">

@@ -1,4 +1,4 @@
-import type { ProgressCheck, AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, SessionFeel, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
+import type { RehabArea, RehabAreaState, RehabPlan, RehabStage, ProgressCheck, AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, SessionFeel, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
 import { showToast } from './toast.svelte.ts';
 import {
 	deletePhotoData,
@@ -21,13 +21,19 @@ import {
 	savePhotoData,
 	saveRoutines,
 	saveSettings,
-	saveStreak
+	saveStreak,
+	loadRehab,
+	saveRehab,
+	cleanRehabPlan
 } from './storage.ts';
 import { addDays, todayKey } from './time.ts';
 import { fixersAvailable, repairGap, canRepairStreak } from './streak.ts';
 import { uid } from './util.ts';
 import { spreadTimes } from './frequency.ts';
 import { easeRoutine, progressRoutine, type DoseChange } from './recovery.ts';
+import { areaLabel, isRehabArea, newAreaState, planStretches, stageName } from './rehab.ts';
+import { routineEquipment, type Equipment } from './stockTags.ts';
+import { BASIC_EQUIPMENT } from './focus.ts';
 import { stockStretches } from './stockStretches.ts';
 import { clampMoveSets, clampReps, clampRepSeconds } from './timeline.ts';
 import { isMuscle } from './muscles.ts';
@@ -43,6 +49,7 @@ export const sessions = $state<SessionEntry[]>(loadSessions());
 export const morningChecks = $state<MorningCheck[]>(loadMorningChecks());
 export const functionChecks = $state<FunctionCheck[]>(loadFunctionChecks());
 export const progressChecks = $state<ProgressCheck[]>(loadProgressChecks());
+export const rehab = $state<{ plan: RehabPlan | null }>({ plan: loadRehab() });
 
 /**
  * Older data kept 'N× a day' goals and a one-routine-per-weekday plan; both
@@ -863,8 +870,8 @@ export function updateRoutine(id: string, patch: Partial<Routine>): void {
 }
 
 /** Record a dose change on a routine, keeping the last ten. */
-function logChange(r: Routine, kind: RoutineChange['kind'], note: string): void {
-	r.history = [...(r.history ?? []), { date: todayKey(), kind, note: note.slice(0, 200) }].slice(-10);
+function logChange(r: Routine, kind: RoutineChange['kind'], note: string, area?: RehabArea): void {
+	r.history = [...(r.history ?? []), { date: todayKey(), kind, note: note.slice(0, 200), at: Date.now(), ...(area && { area }) }].slice(-10);
 }
 
 /** Apply the next small step up (longer holds, more reps) and note it in the routine's history. */
@@ -1002,8 +1009,9 @@ export async function duplicateRoutine(id: string): Promise<Routine> {
 		breakSeconds: src.breakSeconds,
 		stretches: [],
 		completions: [],
-		// a copy starts its own dose history and prompts
+		// a copy starts its own dose history and prompts, and isn't the rehab plan's routine
 		history: undefined,
+		managed: undefined,
 		easeAnswered: undefined,
 		progressAnswered: undefined,
 		createdAt: Date.now()
@@ -1073,7 +1081,8 @@ export function easeAllForFlare(): number {
 	let changed = 0;
 	for (const r of routines) {
 		if (r.id === MICRO_BREAK_ID || r.id === FOCUS_ID || done.has(r.id) || r.stretches.length === 0) continue;
-		const result = easeRoutine(r);
+		// The rehab plan eases every move but keeps its sets; the stages step back on their own.
+		const result = r.managed === 'rehab' ? easeRoutine(r, () => true) : easeRoutine(r);
 		if (result.changes.length === 0) continue;
 		r.stretches = result.routine.stretches;
 		r.sets = result.routine.sets;
@@ -1121,6 +1130,7 @@ export function restoreFromSnapshot(snapshot: StorageSnapshot): void {
 	routines.push(...JSON.parse(JSON.stringify(snapshot.routines)));
 	streak.completedDates = [...snapshot.streak.completedDates];
 	streak.fixersUsed = snapshot.streak.fixersUsed;
+	reconcileRehab();
 	saveAll();
 }
 
@@ -1140,6 +1150,8 @@ export interface RoutineBackup {
 	function?: FunctionCheck[];
 	/** absent in backups made before progress checks existed */
 	progress?: ProgressCheck[];
+	/** absent in backups made before rehab plans, or without one */
+	rehab?: RehabPlan;
 }
 
 /** Serialize routines and their local photos into a portable JSON backup. */
@@ -1161,7 +1173,8 @@ export async function exportBackup(): Promise<string> {
 		morning: JSON.parse(JSON.stringify(morningChecks)) as MorningCheck[],
 		sessions: JSON.parse(JSON.stringify(sessions)) as SessionEntry[],
 		function: JSON.parse(JSON.stringify(functionChecks)) as FunctionCheck[],
-		progress: JSON.parse(JSON.stringify(progressChecks)) as ProgressCheck[]
+		progress: JSON.parse(JSON.stringify(progressChecks)) as ProgressCheck[],
+		...(rehab.plan && { rehab: JSON.parse(JSON.stringify(rehab.plan)) as RehabPlan })
 	};
 	return JSON.stringify(backup, null, 2);
 }
@@ -1398,9 +1411,15 @@ function importHistory(candidate: Record<string, unknown>): Pick<Routine, 'histo
 	const kept: RoutineChange[] = [];
 	for (const item of candidate.history) {
 		if (!isRecord(item) || !validDay(item.date)) continue;
-		if (item.kind !== 'progress' && item.kind !== 'set' && item.kind !== 'ease') continue;
+		if (item.kind !== 'progress' && item.kind !== 'set' && item.kind !== 'ease' && item.kind !== 'stage') continue;
 		if (typeof item.note !== 'string') continue;
-		kept.push({ date: item.date, kind: item.kind, note: item.note.trim().slice(0, 200) });
+		kept.push({
+			date: item.date,
+			kind: item.kind,
+			note: item.note.trim().slice(0, 200),
+			...(isRehabArea(item.area) && { area: item.area }),
+			...(typeof item.at === 'number' && Number.isFinite(item.at) && { at: item.at })
+		});
 	}
 	return kept.length ? { ...answered, history: kept.slice(-10) } : answered;
 }
@@ -1453,6 +1472,7 @@ export async function importBackup(
 			if (Array.isArray(item.muscles)) stretch.muscles = item.muscles.filter(isMuscle);
 			if (typeof item.load === 'string' && item.load.trim()) stretch.load = item.load.trim().slice(0, 60).trimEnd();
 			if (typeof item.sets === 'number' && Number.isFinite(item.sets) && item.sets > 1) stretch.sets = clampMoveSets(item.sets);
+			if (isRehabArea(item.rehabArea)) stretch.rehabArea = item.rehabArea;
 			if (originalPhotoId && typeof photos[originalPhotoId] === 'string') {
 				stretch.photoId = uid();
 				await savePhotoData(stretch.photoId, photos[originalPhotoId] as string).catch(() => {
@@ -1471,6 +1491,7 @@ export async function importBackup(
 	}
 	saveRoutines(persistedRoutines());
 	importSessions(source.sessions, idMap);
+	importRehab(source.rehab, idMap);
 	return {
 		added,
 		skipped,
@@ -1648,3 +1669,195 @@ export function seedTestRoutines(): void {
 
 
 if (typeof window !== 'undefined' && migrateSchedules()) saveAll();
+
+/* ------------------------------- Rehab plan ------------------------------- */
+
+function saveRehabPlan(): void {
+	saveRehab(rehab.plan);
+}
+
+/** Restore a backed-up plan when there is none now and its routine came back with the backup. */
+function importRehab(value: unknown, idMap: Map<string, string>): void {
+	if (rehab.plan && rehabRoutine()) return;
+	const plan = cleanRehabPlan(value);
+	const routineId = plan && idMap.get(plan.routineId);
+	const r = routineId ? getRoutine(routineId) : undefined;
+	if (!plan || !r) return;
+	r.managed = 'rehab';
+	rehab.plan = { ...plan, routineId: r.id };
+	saveRehabPlan();
+	saveAll();
+}
+
+/** Kit for picking rehab moves: the basics, what the routine builder remembers, and what other routines use. */
+export function rehabKit(): Set<Equipment> {
+	const kit = new Set<Equipment>([...BASIC_EQUIPMENT, ...((settings.wizardEquipment ?? []) as Equipment[])]);
+	for (const r of routines) if (r.managed !== 'rehab') for (const e of routineEquipment(r)) kit.add(e);
+	return kit;
+}
+
+/** The plan's routine (undefined if it was deleted). */
+export function rehabRoutine(): Routine | undefined {
+	return rehab.plan ? routines.find((r) => r.id === rehab.plan!.routineId) : undefined;
+}
+
+function areaState(area: RehabArea): RehabAreaState | undefined {
+	return rehab.plan?.areas.find((a) => a.area === area);
+}
+
+/** Start a plan with these areas at Settle and one daily routine for them all. */
+export function startRehab(areas: { area: RehabArea; side?: RehabAreaState['side'] }[]): Routine | null {
+	const unique = areas.filter((a, i) => isRehabArea(a.area) && areas.findIndex((b) => b.area === a.area) === i);
+	if (!unique.length) return null;
+	const today = todayKey();
+	const plan: RehabPlan = { started: today, routineId: uid(), areas: unique.map((a) => newAreaState(a.area, today, a.side)) };
+	const routine: Routine = {
+		id: plan.routineId,
+		name: 'Rehab plan',
+		createdAt: Date.now(),
+		managed: 'rehab',
+		stretches: planStretches(plan, [], rehabKit()),
+		schedule: { days: [0, 1, 2, 3, 4, 5, 6], times: [], since: today }
+	};
+	rehab.plan = plan;
+	saveRehabPlan();
+	addRoutine(routine);
+	return routine;
+}
+
+/** Make the plan's routine again (after it was deleted), keeping each area's stage. */
+export function rebuildRehabRoutine(): Routine | null {
+	const plan = rehab.plan;
+	if (!plan) return null;
+	const existing = rehabRoutine();
+	if (existing) return existing;
+	const routine: Routine = {
+		// Same id, so plays and pain logged against the old routine still count.
+		id: plan.routineId,
+		name: 'Rehab plan',
+		createdAt: Date.now(),
+		managed: 'rehab',
+		stretches: planStretches(plan, [], rehabKit()),
+		schedule: { days: [0, 1, 2, 3, 4, 5, 6], times: [], since: todayKey() }
+	};
+	plan.routineId = routine.id;
+	saveRehabPlan();
+	addRoutine(routine);
+	return routine;
+}
+
+/** Move one area to another stage and re-pick its moves; other areas keep theirs. */
+export function setAreaStage(area: RehabArea, to: RehabStage, reason: string): void {
+	const plan = rehab.plan;
+	const st = areaState(area);
+	if (!plan || !st || st.stage === to) return;
+	const from = st.stage;
+	const today = todayKey();
+	st.stage = to;
+	st.stageStart = today;
+	st.stageAt = Date.now();
+	st.answered = undefined;
+	st.backAnswered = undefined;
+	st.history = [...st.history, { date: today, from, to, reason: reason.slice(0, 200) }].slice(-20);
+	const r = rehabRoutine();
+	if (r) {
+		r.stretches = planStretches(plan, r.stretches, rehabKit(), new Set([area]));
+		logChange(r, 'stage', `${areaLabel(area)}: ${stageName(from)} → ${stageName(to)}`, area);
+	}
+	saveRehabPlan();
+	saveAll();
+}
+
+/** "Not yet" to moving an area up: asks again in a week. */
+export function snoozeArea(area: RehabArea): void {
+	const st = areaState(area);
+	if (!st) return;
+	st.answered = todayKey();
+	saveRehabPlan();
+	saveAll();
+}
+
+/** "Keep going" instead of stepping an area back: asks again in a week. */
+export function keepGoingArea(area: RehabArea): void {
+	const st = areaState(area);
+	if (!st) return;
+	st.backAnswered = todayKey();
+	saveRehabPlan();
+	saveAll();
+}
+
+export function setAreaSide(area: RehabArea, side: RehabAreaState['side']): void {
+	const st = areaState(area);
+	if (!st) return;
+	if (side) st.side = side;
+	else delete st.side;
+	saveRehabPlan();
+	saveAll();
+}
+
+/** Add an area at Settle; the others keep their moves. */
+export function addRehabArea(area: RehabArea, side?: RehabAreaState['side']): void {
+	const plan = rehab.plan;
+	if (!plan || !isRehabArea(area) || areaState(area)) return;
+	plan.areas.push(newAreaState(area, todayKey(), side));
+	const r = rehabRoutine();
+	if (r) r.stretches = planStretches(plan, r.stretches, rehabKit(), new Set([area]));
+	saveRehabPlan();
+	saveAll();
+}
+
+/** Drop an area and its moves; ends the plan when it was the last one. */
+export function removeRehabArea(area: RehabArea): void {
+	const plan = rehab.plan;
+	if (!plan || !areaState(area)) return;
+	if (plan.areas.length <= 1) return endRehab();
+	plan.areas = plan.areas.filter((a) => a.area !== area);
+	const r = rehabRoutine();
+	if (r) r.stretches = planStretches(plan, r.stretches.filter((s) => s.rehabArea !== area), rehabKit(), new Set());
+	saveRehabPlan();
+	saveAll();
+}
+
+/** One small step up (longer holds, more reps) for one area's moves. */
+export function stepUpArea(area: RehabArea): DoseChange | null {
+	const r = rehabRoutine();
+	if (!r) return null;
+	const result = progressRoutine(r, (s) => s.rehabArea === area);
+	if (result.changes.length === 0) return result;
+	r.stretches = result.routine.stretches;
+	logChange(r, 'progress', `${areaLabel(area)}: ${result.changes.join('; ')}`, area);
+	saveAll();
+	return result;
+}
+
+/** About a quarter less for one area's moves. */
+export function easeArea(area: RehabArea): DoseChange | null {
+	const r = rehabRoutine();
+	if (!r) return null;
+	const result = easeRoutine(r, (s) => s.rehabArea === area);
+	if (result.changes.length === 0) return result;
+	r.stretches = result.routine.stretches;
+	logChange(r, 'ease', `${areaLabel(area)}: ${result.changes.join('; ')}`, area);
+	saveAll();
+	return result;
+}
+
+/**
+ * Keep the plan and routines agreeing after routines were swapped wholesale (snapshot restore):
+ * only the plan's routine is managed. A missing routine leaves the plan, so Home offers a rebuild.
+ */
+function reconcileRehab(): void {
+	const id = rehab.plan?.routineId;
+	for (const r of routines) if (r.managed === 'rehab' && r.id !== id) r.managed = undefined;
+	const r = rehabRoutine();
+	if (r) r.managed = 'rehab';
+}
+
+/** Stop the plan; the routine stays as an ordinary routine. */
+export function endRehab(): void {
+	const r = rehabRoutine();
+	if (r) r.managed = undefined;
+	rehab.plan = null;
+	saveRehabPlan();
+	saveAll();
+}

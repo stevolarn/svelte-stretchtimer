@@ -313,7 +313,7 @@
 
 	// Switched-off tracking doesn't count, so old scores or mornings can't trigger or block it.
 	const progress = $derived(
-		routine && settings.progressPrompts
+		routine && routine.managed !== 'rehab' && settings.progressPrompts
 			? readyToProgress(routine, settings.painTracking ? painLog : [], settings.morningCheck ? morningChecks : [], todayKey(), sessions)
 			: null
 	);
@@ -350,7 +350,7 @@
 
 	// Pain and morning signals follow the pain alerts switch; "how did it feel?" answers follow progress prompts.
 	const easing = $derived(
-		routine && (settings.painAlerts || settings.progressPrompts)
+		routine && routine.managed !== 'rehab' && (settings.painAlerts || settings.progressPrompts)
 			? needsEasing(
 					routine,
 					settings.painAlerts && settings.painTracking ? painLog : [],
@@ -514,6 +514,13 @@
 			<span class="muted small">Drag ⠿ to reorder</span>
 		{/if}
 	</div>
+
+	{#if routine.managed === 'rehab'}
+		<p class="muted small rehab-note">
+			This is your rehab plan's routine. Moves are re-picked when an area changes stage; you can still edit them here.
+			<a href="/plan">Open plan ›</a>
+		</p>
+	{/if}
 
 	{#if routine.stretches.length === 0}
 		<div class="card empty-list">
@@ -1079,6 +1086,10 @@
 	}
 	.list-heading h2 {
 		font-size: 1.1rem;
+	}
+	.rehab-note {
+		margin: 0 0 0.6rem;
+		line-height: 1.4;
 	}
 
 	.empty-list {

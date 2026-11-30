@@ -47,6 +47,36 @@ export const lessons: Lesson[] = [
 		]
 	},
 	{
+		id: 'rehab-stages',
+		title: 'Rehab in stages',
+		summary: 'Move up a stage when pain settles and the load is tolerated, not on a set date.',
+		evidence: 'moderate',
+		body: [
+			'Rehab can follow four stages. Settle uses calm moves, tendon and nerve glides and light holds while pain is high. Load adds steady holds and slow lowering. Strength brings in heavier slow reps, and more of them. Return keeps short maintenance work going alongside your normal tasks.',
+			'Move up on criteria, not the calendar: the pain has settled, the current load is tolerated and you have had enough days at it. Two or three steady weeks matter more than a fixed date.',
+			'Each sore area moves on its own. Your neck can be in Strength while your elbow is still in Settle.',
+			'A flare, or pain that keeps rising, means stepping back a stage. That is a normal part of loading tendons and joints, not a failure, and it usually settles once the load comes down.'
+		],
+		sources: [
+			{
+				label: 'APTA clinical guideline: lateral elbow pain',
+				url: 'https://www.apta.org/patient-care/evidence-based-practice-resources/cpgs/lateral-elbow-pain-and-muscle-function-impairments'
+			},
+			{
+				label: 'Andersen 2011: small daily amounts of resistance training',
+				url: 'https://research.regionh.dk/da/publications/effectiveness-of-small-daily-amounts-of-progressive-resistance-tr/'
+			},
+			{
+				label: 'BMJ 2011 clinical review',
+				url: 'https://www.bmj.com/content/342/bmj.d2687.full.pdf'
+			},
+			{
+				label: 'Cochrane 2015: exercises for mechanical neck disorders',
+				url: 'https://www.cochrane.org/evidence/CD004250_exercises-mechanical-neck-disorders'
+			}
+		]
+	},
+	{
 		id: 'pain-rule',
 		title: 'How much pain is OK while exercising?',
 		summary: 'Up to about 5/10 is fine if it settles by the next morning.',
@@ -284,7 +314,7 @@ export const goalGuides: Record<AppGoal, GoalGuide> = {
 			'If you are no better after about 6 weeks of steady work, or numbness, weakness or night pain appear, get it checked.'
 		],
 		evidence: 'moderate',
-		related: ['loading', 'pain-rule', 'modify-dont-avoid', 'when-to-get-checked'],
+		related: ['loading', 'rehab-stages', 'pain-rule', 'modify-dont-avoid', 'when-to-get-checked'],
 		sources: [
 			{
 				label: 'Cochrane 2015: exercises for mechanical neck disorders',

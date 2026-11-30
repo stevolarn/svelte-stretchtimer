@@ -108,7 +108,7 @@
 	});
 
 	/* ------------------------------- dose changes ------------------------------- */
-	const KIND_LABEL = { progress: 'Progressed', set: 'Extra set', ease: 'Eased' } as const;
+	const KIND_LABEL = { progress: 'Progressed', set: 'Extra set', ease: 'Eased', stage: 'Stage' } as const;
 	const doseChanges = $derived(
 		routines
 			.flatMap((r) => (r.history ?? []).map((h, i) => ({ ...h, routine: r.name || 'Untitled routine', order: i })))

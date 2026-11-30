@@ -153,11 +153,13 @@ function withReps(s: Stretch, reps: number): Stretch {
  * One small step up: holds +5s (up to 60s) and reps +2 (up to 15). At 15 reps the
  * next step is a heavier load and back to 10 reps, which the user makes in the editor.
  * Sets are left alone; an extra set is its own choice (change one thing at a time).
+ * With `only`, just the matching stretches change (one rehab area).
  */
-export function progressRoutine(r: Routine): DoseChange {
+export function progressRoutine(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
 	const changes: string[] = [];
 	const tips: string[] = [];
 	const stretches = r.stretches.map((s) => {
+		if (only && !only(s)) return { ...s };
 		if (s.mode === 'reps') {
 			const reps = clampReps(s.reps);
 			if (reps >= REPS_CAP) {
@@ -179,10 +181,11 @@ export function progressRoutine(r: Routine): DoseChange {
 /**
  * About 25% less: with more than one set, drop a set and leave the moves alone;
  * otherwise shorten holds (to the nearest 5s, at least 10s) and cut reps (at least 3).
+ * With `only`, just the matching stretches change and sets (which cover every move) stay.
  */
-export function easeRoutine(r: Routine): DoseChange {
+export function easeRoutine(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
 	const sets = r.sets ?? 1;
-	if (sets > 1) {
+	if (sets > 1 && !only) {
 		return {
 			routine: { ...r, stretches: r.stretches.map((s) => ({ ...s })), sets: sets - 1 },
 			changes: [`One set fewer: ${sets} → ${sets - 1}`],
@@ -191,6 +194,7 @@ export function easeRoutine(r: Routine): DoseChange {
 	}
 	const changes: string[] = [];
 	const stretches = r.stretches.map((s) => {
+		if (only && !only(s)) return { ...s };
 		if (s.mode === 'reps') {
 			const reps = clampReps(s.reps);
 			const next = Math.max(REPS_FLOOR, Math.round(reps * 0.75));

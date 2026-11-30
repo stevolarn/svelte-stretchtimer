@@ -473,7 +473,7 @@
 				<ul class="steps">
 					{#each steps.slice(0, 12) as h, i (i)}
 						<li>
-							<span class="step-icon {h.kind}" aria-hidden="true">{h.kind === 'ease' ? '↓' : h.kind === 'set' ? '+' : '↑'}</span>
+							<span class="step-icon {h.kind}" aria-hidden="true">{h.kind === 'ease' ? '↓' : h.kind === 'set' ? '+' : h.kind === 'stage' ? '⇧' : '↑'}</span>
 							<span class="body">
 								<span class="small muted">{dayLabel(h.date)} · <a class="link" href={`/routine/${h.id}`}>{h.routine}</a></span>
 								<span class="small">{h.note}</span>
@@ -782,4 +782,5 @@
 		background: color-mix(in srgb, var(--ok) 20%, var(--surface-2)); color: var(--ok);
 	}
 	.step-icon.ease { background: var(--surface-2); color: var(--muted); }
+	.step-icon.stage { background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); color: var(--accent-strong); }
 </style>

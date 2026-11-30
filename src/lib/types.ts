@@ -23,6 +23,8 @@ export interface Stretch {
 	iconKey?: string;
 	/** muscle keys from muscles.ts the user picked; undefined = use the library entry's */
 	muscles?: string[];
+	/** rehab plan area this move belongs to (plan routine only) */
+	rehabArea?: RehabArea;
 }
 
 export type MovementType =
@@ -83,14 +85,50 @@ export interface Routine {
 	easeAnswered?: string;
 	/** dose changes made from the progress and ease prompts, oldest first, last ten only */
 	history?: RoutineChange[];
+	/** 'rehab' = the rehab plan's routine; its moves are re-picked when an area changes stage */
+	managed?: 'rehab';
 }
 
 export interface RoutineChange {
 	/** 'YYYY-MM-DD' */
 	date: string;
-	/** 'progress' = longer holds / more reps, 'set' = an extra set, 'ease' = lighter */
-	kind: 'progress' | 'set' | 'ease';
+	/** 'progress' = longer holds / more reps, 'set' = an extra set, 'ease' = lighter, 'stage' = rehab stage change */
+	kind: 'progress' | 'set' | 'ease' | 'stage';
 	note: string;
+	/** rehab area the change applied to; undefined = the whole routine */
+	area?: RehabArea;
+	/** ms timestamp (absent in older entries) */
+	at?: number;
+}
+
+/* ------------------------------- rehab plan ------------------------------- */
+
+export type RehabArea = 'tennis-elbow' | 'golfers-elbow' | 'wrist-hand' | 'thumb' | 'neck' | 'shoulder' | 'chest-upper-back';
+
+export type RehabStage = 1 | 2 | 3 | 4;
+
+export interface RehabAreaState {
+	area: RehabArea;
+	/** which side hurts; undefined = both or not set */
+	side?: 'left' | 'right' | 'both';
+	stage: RehabStage;
+	/** 'YYYY-MM-DD' this stage began */
+	stageStart: string;
+	/** ms timestamp of the stage change, so sessions earlier that day don't count */
+	stageAt?: number;
+	/** 'YYYY-MM-DD' "not yet" was last answered to moving up */
+	answered?: string;
+	/** 'YYYY-MM-DD' "keep going" was last answered to stepping back */
+	backAnswered?: string;
+	/** stage changes, oldest first */
+	history: { date: string; from: RehabStage; to: RehabStage; reason: string }[];
+}
+
+export interface RehabPlan {
+	/** 'YYYY-MM-DD' */
+	started: string;
+	routineId: string;
+	areas: RehabAreaState[];
 }
 
 export interface RoutineSchedule {
@@ -239,6 +277,8 @@ export interface Settings {
 	notImprovingDismissed?: string;
 	/** 'YYYY-MM-DD' the task check-in card was put off ("Later"); it comes back the next day */
 	functionSnoozed?: string;
+	/** the Home "start a rehab plan" nudge was closed */
+	rehabNudgeDismissed?: boolean;
 	/** first-run setup finished or skipped */
 	onboarded?: boolean;
 	/** equipment ticked in the routine builder, remembered for next time (Equipment ids) */

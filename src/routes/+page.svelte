@@ -49,6 +49,7 @@
 	import { type Routine } from '$lib/types';
 	import Modal from '$lib/components/Modal.svelte';
 	import Onboarding from '$lib/components/Onboarding.svelte';
+	import RehabCard from '$lib/components/RehabCard.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
 	// First run only, decided once so the last step stays open after its routines are added.
@@ -275,6 +276,8 @@
 		const rated = settings.progressPrompts ? sessions : [];
 		const today = todayKey(now);
 		for (const r of routines) {
+			// The rehab plan is dosed per area on its own page.
+			if (r.managed === 'rehab') continue;
 			const why = needsEasing(r, log, checks, today, rated);
 			if (why) return { routine: r, reason: why.reason, plan: easeRoutine(r) };
 		}
@@ -462,6 +465,8 @@
 		{/if}
 	</div>
 </section>
+
+<RehabCard />
 {#if flare}
 	<section class="card flare-card" aria-labelledby="flare-title">
 		<div class="spread">
