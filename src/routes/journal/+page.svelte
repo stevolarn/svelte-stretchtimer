@@ -27,12 +27,13 @@
 	import type { PainEntry } from '$lib/types';
 
 	/** Recovery (or anyone tracking pain) gets the pain-first journal; other goals lead with practice. */
-	const painFirst = !settings.goal || settings.goal === 'recovery' || settings.painTracking === true;
-	const goalName = { recovery: 'recovery', prevention: 'prevention', flexibility: 'flexibility', strength: 'strength' }[settings.goal ?? 'recovery'];
+	const painFirst = $derived(!settings.goal || settings.goal === 'recovery' || settings.painTracking === true);
+	const goalName = $derived({ recovery: 'recovery', prevention: 'prevention', flexibility: 'flexibility', strength: 'strength' }[settings.goal ?? 'recovery']);
 
 	let editing = $state<PainEntry | null | undefined>(undefined);
 	let range = $state<JournalRange>('30d');
-	let show = $state<'all' | 'pain' | 'sessions'>(painFirst ? 'all' : 'sessions');
+	let show = $state<'all' | 'pain' | 'sessions'>('all');
+	let heatChoice = $state<'pain' | 'practice' | null>(null);
 	let areaChoice = $state<AreaFilter>('all');
 	let dayFilter = $state<string | null>(null);
 	let shown = $state(20);
@@ -90,9 +91,12 @@
 	const nerve = $derived(nerveSummary(painLog));
 	/** Pain-only controls are hidden for other goals until there is some pain logged. */
 	const showPainBits = $derived(painFirst || painLog.length > 0);
+	/** Calendar colour: pain when there's pain to show (and pain comes first), else minutes practised. Either can be picked. */
+	const canHeatPain = $derived(inRange.length > 0);
+	const heatPain = $derived(canHeatPain && (heatChoice ?? (painFirst ? 'pain' : 'practice')) === 'pain');
 
 	/* ------------------------- practice (all goals) ------------------------- */
-	const target = weeklyTarget(settings.goal);
+	const target = $derived(weeklyTarget(settings.goal));
 	const weeks = $derived(practiceWeeks(allActivity, today, 8));
 	const thisWeek = $derived(weeks[weeks.length - 1]);
 	const metRecent = $derived(weeks.slice(-5, -1).filter((w) => w.days >= target.days).length);
@@ -103,7 +107,9 @@
 			? 'Train each area 2 to 3 times a week. Areas left for a week or more are worth adding back.'
 			: settings.goal === 'flexibility'
 				? 'Regular stretching keeps gains. Areas left for a week or more start to tighten up again.'
-				: 'A balanced routine works the whole body over a week.'
+				: painFirst
+					? 'Keeping the areas around a sore spot moving, not just the spot itself, supports recovery. Areas left for a week or more are worth adding back gently.'
+					: 'A balanced routine works the whole body over a week.'
 	);
 	function sinceLabel(d: number | null): string {
 		if (d === null) return 'Not yet';
@@ -236,7 +242,7 @@
 				<a class="btn primary" href="/routines">Play a routine</a>
 			{/if}
 		</div>
-		{#if !painFirst}<ProgressChecks />{/if}
+		<ProgressChecks />
 	{:else}
 		<Segmented
 			bind:value={range as string}
@@ -300,7 +306,15 @@
 		{/if}
 
 		<section class="card">
-			{#if !showPainBits}<h2>Days practised</h2>{/if}
+			<div class="spread heat-head">
+				<h2>{heatPain ? 'Pain by day' : 'Days practised'}</h2>
+				{#if canHeatPain && activity.length}
+					<div class="chips" role="group" aria-label="Colour calendar by">
+						<button type="button" class="chip" class:on={heatPain} aria-pressed={heatPain} onclick={() => (heatChoice = 'pain')}>Pain</button>
+						<button type="button" class="chip" class:on={!heatPain} aria-pressed={!heatPain} onclick={() => (heatChoice = 'practice')}>Practice</button>
+					</div>
+				{/if}
+			</div>
 			<div class="heat" bind:this={heatEl}>
 				<div class="grid">
 					{#each cells as c, i (i)}
@@ -310,9 +324,9 @@
 								class="cell"
 								class:sel={dayFilter === c.key}
 								class:did={practisedDays.has(c.key)}
-								class:practice={!showPainBits}
-								style:background={showPainBits ? (c.max === null ? 'var(--surface-2)' : painColor(c.max)) : practiceColor(c.key)}
-								aria-label="{dayLabel(c.key)}: {showPainBits ? (c.max === null ? 'no pain logged' : `pain ${c.max}`) : ''}{practisedDays.has(c.key) ? (showPainBits ? ', practised' : 'practised') : showPainBits ? '' : 'rest day'}"
+								class:practice={!heatPain}
+								style:background={heatPain ? (c.max === null ? 'var(--surface-2)' : painColor(c.max)) : practiceColor(c.key)}
+								aria-label="{dayLabel(c.key)}: {heatPain ? (c.max === null ? 'no pain logged' : `pain ${c.max}`) : ''}{practisedDays.has(c.key) ? (heatPain ? ', practised' : `practised, ${Math.round((minutesByDay.get(c.key) ?? 0) / 60)} min`) : heatPain ? '' : 'rest day'}"
 								onclick={() => pickDay(c.key, c.max)}
 							></button>
 						{:else}
@@ -348,7 +362,7 @@
 			{@render practiceCard()}
 		{/if}
 
-		{#if !painFirst && allActivity.length}
+		{#if allActivity.length}
 			<section class="card">
 				<h2>Body balance</h2>
 				<p class="small muted aim">{coverageNote}</p>
@@ -517,6 +531,8 @@
 		border-radius: 999px; padding: 0.25rem 0.7rem; font: inherit; font-size: 0.85rem; cursor: pointer;
 	}
 	.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.heat-head { align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+	.heat-head h2 { margin: 0; }
 	.heat { overflow-x: auto; padding-bottom: 0.25rem; }
 	.grid {
 		display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 13px);
