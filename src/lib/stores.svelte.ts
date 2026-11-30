@@ -665,17 +665,48 @@ function microStretches(): Stretch[] {
 	});
 }
 
-/** Turn a routine into its bad-day version: no loading, resistance or reps, one set. */
+const GENTLE_HOLD = 0.65;
+const GENTLE_MIN_HOLD = 10;
+
+/** A shorter hold for the gentle version: about two thirds, in 5 s steps, never under 10 s (or above the original). */
+export function gentleHold(seconds: number): number {
+	if (seconds <= GENTLE_MIN_HOLD) return seconds;
+	return Math.max(GENTLE_MIN_HOLD, Math.round((seconds * GENTLE_HOLD) / 5) * 5);
+}
+
+/**
+ * Turn a routine into its bad-day version: the same moves at a lower dose.
+ * Holds are about a third shorter, reps are halved, everything is one set,
+ * and effortful or loaded moves carry a note to go at about half effort with a
+ * lighter load or none.
+ */
 export function gentleVersion(r: Routine): Routine {
-	const hard = new Set(['eccentrics', 'isometrics', 'calisthenics', 'cardio']);
-	const kept = r.stretches.filter((s) => {
+	const effortful = new Set(['eccentrics', 'isometrics', 'calisthenics', 'cardio']);
+	const stretches = r.stretches.map((s): Stretch => {
 		const known = stockStretches.find((item) => item.name === s.name);
-		if (known && hard.has(known.type)) return false;
-		if (s.mode === 'reps' || s.load?.trim()) return false;
-		return !/dumbbell|\bband\b|weight|push-?up|plank|flexbar|tyler/i.test(s.name);
+		const loaded = !!s.load?.trim() || /dumbbell|\bband\b|weight|flexbar|tyler/i.test(s.name);
+		const hard = loaded || s.mode === 'reps' || (!!known && effortful.has(known.type)) || /push-?up|plank/i.test(s.name);
+		const note = known?.type === 'cardio' ? 'Gentle: an easy pace.' : 'Gentle: about half effort, well short of pain.';
+		return {
+			...s,
+			sets: 1,
+			durationSeconds: s.mode === 'reps' ? s.durationSeconds : gentleHold(s.durationSeconds),
+			...(s.mode === 'reps' && { reps: Math.min(clampReps(s.reps), Math.max(3, Math.ceil(clampReps(s.reps) / 2))) }),
+			...(loaded && { load: 'lighter or none' }),
+			...(hard && { description: s.description ? `${note} ${s.description}` : note })
+		};
 	});
-	const stretches = kept.length > 0 ? kept : microStretches();
-	return { ...r, name: `${r.name || 'Routine'} · gentle`, stretches, sets: 1 };
+	return { ...r, name: `${r.name || 'Routine'} · gentle`, stretches: stretches.length ? stretches : microStretches(), sets: 1 };
+}
+
+/** Bad-day mode: every routine starts in its gentle version for the rest of today. */
+export function setBadDay(on: boolean): void {
+	settings.badDay = on ? todayKey() : undefined;
+	saveSettings(settings);
+}
+
+export function isBadDay(today: string = todayKey()): boolean {
+	return settings.badDay === today;
 }
 
 export { PAIN_AREAS } from './painSpots.ts';

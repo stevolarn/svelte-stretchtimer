@@ -31,7 +31,7 @@
 		undoLastPain
 	} from '$lib/stores.svelte';
 	import { buildTimeline, durationText, stretchDurationLabel, timelineTotal } from '$lib/timeline';
-	import { formatSeconds } from '$lib/time';
+	import { formatSeconds, todayKey } from '$lib/time';
 	import { currentStreak } from '$lib/streak';
 	import { painZone, zoneAdvice } from '$lib/recovery';
 	import { getPhotoData } from '$lib/storage';
@@ -54,7 +54,7 @@
 	let gentle = $state(false);
 	$effect(() => {
 		void page.params.id; // a different routine starts in its normal version, unless Up next asked for gentle
-		gentle = page.url.searchParams.get('gentle') === '1' || (!!settings.flare && page.params.id !== MICRO_BREAK_ID);
+		gentle = page.url.searchParams.get('gentle') === '1' || ((!!settings.flare || settings.badDay === todayKey()) && page.params.id !== MICRO_BREAK_ID);
 	});
 	const routine = $derived(saved && gentle ? gentleVersion(saved) : saved);
 	const total = $derived(routine ? timelineTotal(buildTimeline(routine, settings)) : 0);
@@ -355,8 +355,8 @@
 							<strong>🌧 Bad day? Gentle version</strong>
 							<small class="muted"
 								>{gentle
-									? `No weights, bands or reps, one set · ${formatSeconds(total)} instead of ${formatSeconds(fullTotal)}. Still counts.`
-									: 'Drops loading and extra sets, and still counts.'}</small
+									? `Shorter holds, half the reps, half effort, one set · ${formatSeconds(total)} instead of ${formatSeconds(fullTotal)}. Still counts.`
+									: 'Same moves, shorter holds, half the reps, half effort. Still counts.'}</small
 							>
 						</span>
 					</label>

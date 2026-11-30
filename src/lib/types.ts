@@ -260,6 +260,8 @@ export interface Settings {
 	breakNudgeDays?: number[];
 	/** current flare-up, if any */
 	flare?: Flare;
+	/** 'YYYY-MM-DD' of a day marked as a bad day: gentle versions for the rest of it */
+	badDay?: string;
 	/** finished flare-ups, newest last */
 	flares?: Flare[];
 }

@@ -8,6 +8,8 @@
 		endFlare,
 		flareCheckDue,
 		startFlare,
+		setBadDay,
+		MICRO_BREAK_ID,
 		easeOffRoutine,
 		functionChecks,
 		logFunctionCheck,
@@ -52,7 +54,7 @@
 	let showOnboarding = $state(!settings.onboarded && routines.length === 0 && streak.completedDates.length === 0);
 
 	function play(r: Routine, gentle = false): void {
-		goto(`/player/${r.id}${gentle ? '?gentle=1' : ''}`);
+		goto(`/player/${r.id}${gentle && r.id !== MICRO_BREAK_ID ? '?gentle=1' : ''}`);
 	}
 
 	/** '18 min', for lines that also show clock times. */
@@ -170,7 +172,8 @@
 	/* ----------------------- flare-up plan ----------------------- */
 	const flare = $derived(settings.flare);
 	/** Gentle versions are suggested on a worse morning or during a flare-up. */
-	const gentleToday = $derived(easeOff || !!flare);
+	const badDay = $derived(settings.badDay === todayKey(now));
+	const gentleToday = $derived(easeOff || !!flare || badDay);
 	const flareDay = $derived(
 		flare ? Math.round((new Date(todayKey(now)).getTime() - new Date(flare.start).getTime()) / 86_400_000) + 1 : 0
 	);
@@ -179,6 +182,12 @@
 		!!flare && routines.some((r) => r.stretches.length > 0 && !(flare.eased ?? []).includes(r.id) && easeRoutine(r).changes.length > 0)
 	);
 	let flareWorse = $state(false);
+
+	function toggleBadDay(): void {
+		const on = !badDay;
+		setBadDay(on);
+		showToast(on ? 'Gentle versions for the rest of today' : 'Back to the full versions today');
+	}
 
 	function beginFlare(): void {
 		startFlare();
@@ -353,7 +362,9 @@
 		<div class="today-copy">
 			<span class="today-label">{upNext?.state === 'due' ? 'Due now' : upNext ? 'Up next' : 'Today'} · {dayNames[todayIndex]}</span>
 			{#if upNext}
-				<strong>{upNext.routine.name || 'Untitled routine'}</strong>
+				<a class="routine-link" href={`/routine/${upNext.routine.id}`} aria-label={`View or edit ${upNext.routine.name || 'routine'}`}
+					><strong>{upNext.routine.name || 'Untitled routine'}</strong><span class="routine-link-arrow" aria-hidden="true">›</span></a
+				>
 				{#if upNext.routine.cue}
 					<span class="today-cue small">↪ After I {upNext.routine.cue}</span>
 				{/if}
@@ -361,6 +372,8 @@
 					<span class="today-cue small">🔥 Flare-up — gentle version today</span>
 				{:else if easeOff}
 					<span class="today-cue small">🌧 Worse this morning — gentle version today</span>
+				{:else if badDay}
+					<span class="today-cue small">🌧 Bad day — gentle version today</span>
 				{/if}
 				<span class="muted small">
 					{upNext.why}{upNext.time && upNext.target > 1 ? ` · ${upNext.done + 1} of ${upNext.target} today` : ''} · {routineLength(upNext.routine)}
@@ -396,7 +409,9 @@
 			{#each due.slice(1) as item (item.routine.id)}
 				<li class="due-row">
 					<div class="due-copy">
-						<span class="due-name">{item.routine.name || 'Untitled routine'}</span>
+						<a class="due-name routine-link" href={`/routine/${item.routine.id}`} aria-label={`View or edit ${item.routine.name || 'routine'}`}
+							>{item.routine.name || 'Untitled routine'}<span class="routine-link-arrow" aria-hidden="true">›</span></a
+						>
 						<span class="muted small">{item.why} · {routineLength(item.routine)}</span>
 					</div>
 					<button
@@ -411,6 +426,11 @@
 				</li>
 			{/each}
 		</ul>
+	{/if}
+	{#if !flare && !easeOff}
+		<button class="bad-day-btn small" class:on={badDay} aria-pressed={badDay} onclick={() => toggleBadDay()}>
+			{badDay ? '🌧 Gentle today · undo' : '🌧 Having a bad day? Go gentle today'}
+		</button>
 	{/if}
 	{#if hasSchedule}
 		<button class="week-strip" aria-label="Open this week’s schedule" onclick={() => (showWeekModal = true)}>

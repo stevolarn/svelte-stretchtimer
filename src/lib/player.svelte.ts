@@ -237,7 +237,8 @@ function playedDetail(partial: boolean): Pick<SessionEntry, 'moves' | 'muscles' 
 	// One load entry per move name; the same move at two loads is logged as 'a / b'.
 	const byName = new Map<string, string[]>();
 	for (const st of stretches) {
-		const load = st.load?.trim();
+		// Gentle plays use a lighter load (or none), which shouldn't show up in the load history.
+		const load = gentleRun ? '' : st.load?.trim();
 		if (!load) continue;
 		const name = st.name || 'Untitled stretch';
 		const list = byName.get(name) ?? [];

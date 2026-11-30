@@ -792,6 +792,38 @@ textarea {
 	font-size: 1.05rem;
 }
 
+.routine-link {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.35rem;
+	align-self: flex-start;
+	color: var(--text);
+	text-decoration: none;
+	min-height: 32px;
+	padding: 0.15rem 0;
+}
+
+.routine-link:hover strong,
+.routine-link:hover {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.due-name.routine-link {
+	display: inline-block;
+	max-width: 100%;
+}
+
+.due-name .routine-link-arrow {
+	margin-left: 0.35rem;
+}
+
+.routine-link-arrow {
+	color: var(--muted);
+	font-size: 1.15rem;
+	line-height: 1;
+}
+
 .due-list {
 	list-style: none;
 	margin: 0.7rem 0 0;
@@ -1149,6 +1181,24 @@ textarea {
 }
 
 .today-cue {
+	color: var(--accent);
+	font-weight: 600;
+}
+
+.bad-day-btn {
+	display: block;
+	margin-top: 0.6rem;
+	padding: 0.5rem 0;
+	min-height: 44px;
+	background: none;
+	border: none;
+	color: var(--muted);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.bad-day-btn.on {
 	color: var(--accent);
 	font-weight: 600;
 }
