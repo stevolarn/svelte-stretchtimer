@@ -280,8 +280,10 @@
 					class:primary={!c.danger}
 					type="button"
 					onclick={() => {
+						// Take the action before closing: `c` follows `confirm` and is gone once it's null.
+						const run = c.run;
 						confirm = null;
-						c.run();
+						run();
 					}}
 				>{c.label}</button>
 			</div>
