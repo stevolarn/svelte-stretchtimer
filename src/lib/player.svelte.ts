@@ -1,4 +1,5 @@
 import type { Routine, Segment, SessionEntry, Settings } from './types.ts';
+import { clearResume, loadResume, saveResume, type ResumeState } from './storage.ts';
 import { musclesFor, routineMuscles } from './muscles.ts';
 import { beepFinish, beepMetronome, beepRep, beepSideSwitch, beepStart, beepTick, speak, stopSpeaking, vibrate } from './audio.ts';
 import { buildTimeline } from './timeline.ts';
@@ -58,6 +59,33 @@ let lastNow = 0;
 let settingsSnapshot: Settings | null = null;
 /** Planned segment lengths, so restart drops any +15s extensions. */
 let baseSeconds: number[] = [];
+/** The routine as played (gentle applied) and whether it was the gentle version, for resume snapshots. */
+let runRoutine: Routine | null = null;
+let lastSave = 0;
+
+/** Remaining seconds in the current segment, right now (endAt-based while running). */
+function liveRemaining(): number {
+	if (player.status !== 'running') return player.remaining;
+	const speed = player.speed || settingsSnapshot?.playbackSpeed || 1;
+	return Math.max(0, ((endAt - Date.now()) / 1000) * speed);
+}
+
+function persistResume(): void {
+	if (!runRoutine || !player.routineId) return;
+	if (player.played < 15 || (player.status !== 'running' && player.status !== 'paused')) return;
+	lastSave = Date.now();
+	saveResume({
+		routineId: player.routineId,
+		routine: $state.snapshot(runRoutine) as Routine,
+		gentle: gentleRun,
+		index: player.index,
+		remaining: liveRemaining(),
+		played: player.played,
+		savedAt: Date.now(),
+		segments: $state.snapshot(player.segments) as Segment[],
+		base: [...baseSeconds]
+	});
+}
 
 function clearTimer(): void {
 	if (timer !== null) {
@@ -85,7 +113,7 @@ function restoreTitle(): void {
 	document.title = `${player.routineName || 'Routine'} · Stretch & Recovery`;
 }
 
-function enterSegment(index: number, settings: Settings): void {
+function enterSegment(index: number, settings: Settings, silent = false): void {
 	player.index = index;
 	const seg = player.segments[index];
 	player.remaining = seg.seconds;
@@ -98,6 +126,10 @@ function enterSegment(index: number, settings: Settings): void {
 	const speed = player.speed || settings.playbackSpeed || 1;
 	endAt = Date.now() + (seg.seconds / speed) * 1000;
 
+	if (silent) {
+		updateTitle();
+		return;
+	}
 	// Audible cues on segment entry.
 	if (seg.kind === 'stretch' && seg.side === 'right') {
 		if (settings.beepSideSwitch) beepSideSwitch();
@@ -109,6 +141,7 @@ function enterSegment(index: number, settings: Settings): void {
 	if (settings.voiceCues) speak(spokenCue(seg));
 	if (settings.vibrate) vibrate(seg.kind === 'break' ? 60 : [80, 60, 80]);
 	updateTitle();
+	persistResume();
 }
 
 /** What the voice says as a segment starts. */
@@ -175,6 +208,7 @@ function tick(): void {
 		return;
 	}
 	updateTitle();
+	if (Date.now() - lastSave >= 5000) persistResume();
 }
 
 function advance(): void {
@@ -189,6 +223,7 @@ function advance(): void {
 
 function finish(settings: Settings, partial = false): void {
 	clearTimer();
+	clearResume();
 	player.status = 'finished';
 	player.partial = partial;
 	if (!partial) {
@@ -302,9 +337,70 @@ export function startPlayer(routine: Routine, currentSettings: Settings, gentle 
 	player.routineName = routine.name;
 	player.segments = segments;
 	baseSeconds = segments.map((seg) => seg.seconds);
+	runRoutine = routine;
+	lastSave = Date.now();
 	if (segments.length === 0) return;
 	enterSegment(0, currentSettings);
 	startTimer();
+}
+
+/** Resume an interrupted run, paused on the saved move so the play tap is the audio gesture. */
+export function resumePlayer(saved: ResumeState, currentSettings: Settings): void {
+	gentleRun = saved.gentle;
+	clearTimer();
+	settingsSnapshot = { ...currentSettings };
+	player.speed = currentSettings.playbackSpeed || 1;
+	finished = false;
+	player.partial = false;
+	player.loggedAt = null;
+	const segments = resumeSegments(saved, currentSettings);
+	player.routineId = saved.routineId;
+	player.routineName = saved.routine.name;
+	player.segments = segments;
+	baseSeconds = saved.base?.length === segments.length ? [...saved.base] : segments.map((seg) => seg.seconds);
+	runRoutine = saved.routine;
+	lastSave = Date.now();
+	if (segments.length === 0) {
+		player.status = 'idle';
+		return;
+	}
+	const index = Math.min(Math.max(0, saved.index), segments.length - 1);
+	enterSegment(index, currentSettings, true);
+	const seg = segments[index];
+	player.remaining = Math.min(Math.max(0, saved.remaining), seg.seconds);
+	player.played = saved.played;
+	player.elapsed = Math.max(0, seg.seconds - player.remaining);
+	if (seg.reps) {
+		player.rep = repAt(seg, player.elapsed);
+		lastRep = player.rep;
+		lastHalf = halfAt(seg, player.elapsed);
+	}
+	player.status = 'paused';
+	updateTitle();
+}
+
+/** The saved run's timeline: as it was played, or rebuilt for records saved before segments were kept. */
+export function resumeSegments(saved: ResumeState, currentSettings: Settings): Segment[] {
+	return saved.segments?.length ? saved.segments : buildTimeline(saved.routine, currentSettings);
+}
+
+const RESUME_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+/** Any fresh saved run (stale ones are cleared). */
+export function pendingResume(): ResumeState | null {
+	const s = loadResume();
+	if (!s) return null;
+	if (Date.now() - s.savedAt >= RESUME_MAX_AGE_MS) {
+		clearResume();
+		return null;
+	}
+	return s;
+}
+
+/** The saved run for this routine, if fresh. */
+export function resumeFor(id: string): ResumeState | null {
+	const s = pendingResume();
+	return s && s.routineId === id ? s : null;
 }
 
 export function setPlaybackSpeed(speed: number): void {
@@ -322,6 +418,7 @@ export function togglePause(): void {
 		clearTimer();
 		stopSpeaking();
 		updateTitle();
+		persistResume();
 	} else if (player.status === 'paused') {
 		player.status = 'running';
 		endAt = Date.now() + (player.remaining / speed) * 1000;
@@ -421,6 +518,7 @@ export function restart(): void {
 	finished = false;
 	player.played = 0;
 	player.partial = false;
+	clearResume();
 	player.segments.forEach((seg, i) => (seg.seconds = baseSeconds[i] ?? seg.seconds));
 	enterSegment(0, settings);
 	player.status = 'running';

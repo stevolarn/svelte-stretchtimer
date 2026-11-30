@@ -11,6 +11,9 @@
 		jumpToCountdown,
 		player,
 		restart,
+		resumeFor,
+		resumeSegments,
+		resumePlayer,
 		setPlaybackSpeed,
 		skip,
 		startPlayer,
@@ -36,7 +39,7 @@
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { currentStreak } from '$lib/streak';
 	import { painZone, zoneAdvice } from '$lib/recovery';
-	import { getPhotoData } from '$lib/storage';
+	import { clearResume, getPhotoData, type ResumeState } from '$lib/storage';
 	import ProgressRing from '$lib/components/ProgressRing.svelte';
 	import StretchIllustration from '$lib/components/StretchIllustration.svelte';
 	import PhotoThumb from '$lib/components/PhotoThumb.svelte';
@@ -199,14 +202,33 @@
 		};
 	});
 
+	/* --------------------------- resume ---------------------------- */
+	let resume = $state<ResumeState | null>(null);
+	$effect(() => {
+		void player.status;
+		resume = player.status === 'idle' ? resumeFor(page.params.id ?? '') : null;
+	});
+	const resumeLabel = $derived.by(() => {
+		if (!resume) return '';
+		const seg = resumeSegments(resume, settings)[resume.index];
+		return `Resume at ${seg?.stretch?.name || seg?.label || 'where you left off'} · ${formatSeconds(Math.max(0, Math.round(resume.remaining)))} left`;
+	});
+	function doResume(): void {
+		if (!resume) return;
+		gentle = resume.gentle; // the pain check-in and finish screen follow the run as played
+		resumePlayer(resume, settings);
+	}
+
 	/* --------------------------- controls -------------------------- */
 	function begin(): void {
+		clearResume();
 		painScore = null;
 		painAreas = [];
 		if (routine) startPlayer(routine, settings, gentle);
 	}
 
 	function done(): void {
+		clearResume();
 		stopPlayer();
 		goto('/');
 	}
@@ -243,6 +265,7 @@
 	function endWorkout(): void {
 		showEndSheet = false;
 		const url = pendingUrl;
+		clearResume();
 		stopPlayer();
 		if (pendingDelta) history.go(pendingDelta);
 		else goto(url ? url.pathname + url.search + url.hash : '/');
@@ -325,6 +348,12 @@
 			<p class="muted" style="margin: 0">Pick an area under Body balance in the journal to start a focus session.</p>
 			<a class="btn small" href="/journal" style="margin-top: 0.6rem">← Journal</a>
 		</div>
+	{:else if !routine && resume}
+		<div class="card" style="margin: 1.5rem 1rem; max-width: 480px">
+			<h1 style="margin: 0 0 0.6rem; font-size: 1.2rem">{resume.routine.name || 'Routine'}</h1>
+			<button class="btn primary" onclick={doResume}>{resumeLabel}</button>
+			<a class="btn small" href="/" style="margin-top: 0.6rem">← Home</a>
+		</div>
 	{:else if !routine || routine.stretches.length === 0}
 		<div class="card" style="margin: 1.5rem 1rem; max-width: 480px">
 			<p class="muted" style="margin: 0">{routine ? 'This routine has no stretches yet.' : 'This routine doesn’t exist any more.'}</p>
@@ -388,9 +417,12 @@
 						</span>
 					</label>
 				{/if}
-				<button class="btn primary pl-start" onclick={begin}>
+				{#if resume}
+					<button class="btn primary pl-start" onclick={doResume}>{resumeLabel}</button>
+				{/if}
+				<button class="btn pl-start" class:primary={!resume} onclick={begin}>
 					<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
-					Start
+					{resume ? 'Start over' : 'Start'}
 				</button>
 				<p class="muted small">Your screen stays awake while you stretch.</p>
 			</div>

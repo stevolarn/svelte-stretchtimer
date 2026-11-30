@@ -26,6 +26,8 @@
 	} from '$lib/stores.svelte';
 	import { buildTimeline, timelineTotal } from '$lib/timeline';
 	import { onMount } from 'svelte';
+	import { pendingResume, resumeSegments } from '$lib/player.svelte';
+	import { clearResume } from '$lib/storage';
 	import PainNow from '$lib/components/PainNow.svelte';
 	import { dueToday, formatTime, goalProgress, reviewLastWeek, scheduledOn } from '$lib/frequency';
 	import { scheduleIcs } from '$lib/calendar';
@@ -331,11 +333,46 @@
 			applyFixer();
 		}
 	}
+
+	let resumeState = $state(pendingResume());
+	const resumeInfo = $derived.by(() => {
+		const r = resumeState;
+		if (!r) return null;
+		const segs = resumeSegments(r, settings);
+		const seg = segs[r.index];
+		const list = r.routine.stretches;
+		let n = seg?.stretch ? list.findIndex((x) => x.id === seg.stretch?.id) : -1;
+		if (n < 0) {
+			const next = segs
+				.slice(r.index)
+				.find((x) => x.kind === 'stretch' && x.stretch);
+			n = next?.stretch ? list.findIndex((x) => x.id === next.stretch?.id) : 0;
+		}
+		const mins = Math.max(0, Math.round((Date.now() - r.savedAt) / 60000));
+		return { name: r.routine.name || 'routine', n: Math.max(0, n) + 1, m: list.length, mins };
+	});
 </script>
 
 <svelte:head>
 	<title>Stretch & Recovery</title>
 </svelte:head>
+
+{#if resumeState && resumeInfo}
+	<section class="card nudge-card" aria-labelledby="resume-title">
+		<h2 id="resume-title">Resume {resumeInfo.name}</h2>
+		<p class="small">Move {resumeInfo.n} of {resumeInfo.m} · paused {resumeInfo.mins < 1 ? 'just now' : resumeInfo.mins < 60 ? `${resumeInfo.mins} min ago` : `${Math.round(resumeInfo.mins / 60)} h ago`}</p>
+		<div class="nudge-actions">
+			<button class="btn small primary" onclick={() => goto('/player/' + resumeState?.routineId)}>Resume</button>
+			<button
+				class="link-btn"
+				onclick={() => {
+					clearResume();
+					resumeState = null;
+				}}>Discard</button
+			>
+		</div>
+	</section>
+{/if}
 
 <div class="card streak-banner">
 	<a class="streak-link" href="/stats">

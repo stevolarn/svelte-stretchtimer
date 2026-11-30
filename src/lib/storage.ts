@@ -1,4 +1,4 @@
-import type { RehabPlan, ProgressCheck, FunctionCheck, MorningCheck, PainEntry, SessionEntry, Routine, Settings, StreakState, StorageSnapshot } from './types.ts';
+import type { RehabPlan, ProgressCheck, FunctionCheck, MorningCheck, PainEntry, SessionEntry, Routine, Segment, Settings, StreakState, StorageSnapshot } from './types.ts';
 
 const ROUTINES_KEY = 'stretchTimer.routines';
 const SETTINGS_KEY = 'stretchTimer.settings';
@@ -10,6 +10,7 @@ const MORNING_KEY = 'stretchTimer.morning';
 const FUNCTION_KEY = 'stretchTimer.function';
 const PROGRESS_KEY = 'stretchTimer.progressChecks';
 const REHAB_KEY = 'stretchTimer.rehab';
+const RESUME_KEY = 'stretchTimer.resume';
 const PHOTO_DB = 'stretch-timer';
 const PHOTO_STORE = 'photos';
 
@@ -337,4 +338,46 @@ export function downscaleImage(file: File, maxDim = 1024): Promise<string> {
 		};
 		reader.readAsDataURL(file);
 	});
+}
+
+/** An interrupted routine run, so it can be picked up where it left off. */
+export interface ResumeState {
+	routineId: string;
+	/** the routine as played (gentle already applied) */
+	routine: Routine;
+	gentle: boolean;
+	index: number;
+	/** seconds left in the segment at `index` */
+	remaining: number;
+	played: number;
+	savedAt: number;
+	/** the timeline as played (with any +15s), so a later settings change can't shift `index` */
+	segments?: Segment[];
+	/** planned segment lengths, for restart */
+	base?: number[];
+}
+
+export function loadResume(): ResumeState | null {
+	try {
+		const raw = localStorage.getItem(RESUME_KEY);
+		if (!raw) return null;
+		const s = JSON.parse(raw) as ResumeState;
+		return s && typeof s.routineId === 'string' && s.routine && Array.isArray(s.routine.stretches) ? s : null;
+	} catch {
+		return null;
+	}
+}
+export function saveResume(state: ResumeState): void {
+	try {
+		localStorage.setItem(RESUME_KEY, JSON.stringify(state));
+	} catch {
+		// storage full or unavailable
+	}
+}
+export function clearResume(): void {
+	try {
+		localStorage.removeItem(RESUME_KEY);
+	} catch {
+		// ignore
+	}
 }
