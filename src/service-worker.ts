@@ -101,6 +101,15 @@ sw.addEventListener('periodicsync', ((event: ExtendableEvent & { tag: string }) 
 
 sw.addEventListener('notificationclick', (event: NotificationEvent) => {
 	event.notification.close();
+	// Break-nudge "10 min": tell the open app to snooze, without bringing it forward.
+	if (event.action === 'snooze') {
+		event.waitUntil(
+			sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+				for (const w of windows) w.postMessage({ type: 'nudge-snooze', minutes: 10 });
+			})
+		);
+		return;
+	}
 	const url: string = typeof event.notification.data?.url === 'string' ? event.notification.data.url : '/';
 	event.waitUntil(
 		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {

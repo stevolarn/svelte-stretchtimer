@@ -47,3 +47,14 @@ export function nudgeDue(lastBreak: number, now: Date, cfg: NudgeConfig): boolea
 	const at = nextNudgeAt(lastBreak, now, cfg);
 	return at !== null && now.getTime() >= at;
 }
+
+/** True in the quiet lead-up (default one minute) before the next nudge. */
+export function headsUpDue(lastBreak: number, now: Date, cfg: NudgeConfig, leadMs = 60_000): boolean {
+	const at = nextNudgeAt(lastBreak, now, cfg);
+	return at !== null && now.getTime() < at && now.getTime() >= at - leadMs;
+}
+
+/** End of today's work hours (ms), for "done for today"; at least `now`. */
+export function endOfWorkday(now: Date, cfg: NudgeConfig): number {
+	return Math.max(now.getTime(), atMinutes(now, cfg.end));
+}

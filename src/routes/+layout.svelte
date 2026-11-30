@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { settings } from '$lib/stores.svelte';
+	import { MICRO_BREAK_ID, settings } from '$lib/stores.svelte';
 	import ToastHost from '$lib/components/ToastHost.svelte';
 	import BreakNudge from '$lib/components/BreakNudge.svelte';
-	import { nudge, startBreakNudges } from '$lib/breakNudge.svelte';
-	import { onMount } from 'svelte';
+	import { nudge, snoozeNudge, startBreakNudges, takeNudge } from '$lib/breakNudge.svelte';
+	import { onMount, untrack } from 'svelte';
 	import '../app.css';
 
 	let { children } = $props();
@@ -32,10 +32,22 @@
 
 	const inPlayer = $derived(page.url.pathname.startsWith('/player'));
 
+	// A tap on the break-nudge notification (or its Start button) opens /?nudge=start: count the
+	// break and play the micro-break, picking moves first if a reload lost them.
+	$effect(() => {
+		if (page.url.searchParams.get('nudge') !== 'start') return;
+		untrack(takeNudge);
+		void goto(`/player/${MICRO_BREAK_ID}`, { replaceState: true });
+	});
+
 	onMount(() => {
 		const stop = startBreakNudges(() => page.url.pathname.startsWith('/player'));
 		// Notification taps arrive from the service worker as an in-app route.
 		const onMessage = (e: MessageEvent) => {
+			if (e.data?.type === 'nudge-snooze') {
+				snoozeNudge(typeof e.data.minutes === 'number' ? e.data.minutes : 10);
+				return;
+			}
 			const url = e.data?.type === 'open-url' && typeof e.data.url === 'string' ? e.data.url : null;
 			if (url?.startsWith('/')) void goto(url);
 		};
@@ -104,7 +116,7 @@
 	</nav>
 {/if}
 
-{#if nudge.due && !inPlayer}
+{#if (nudge.due || nudge.soon) && !inPlayer}
 	<BreakNudge />
 {/if}
 

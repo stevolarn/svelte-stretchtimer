@@ -695,8 +695,54 @@ export function shuffleMicroBreak(): Routine {
 	return routine;
 }
 
+/** Pain areas that point at each micro-break pool (same order as microPools). */
+const microPoolAreas: PainArea[][] = [
+	['shoulder', 'upper-back'],
+	['neck'],
+	['forearm-elbow'],
+	['forearm-elbow'],
+	['wrist-hand', 'thumb', 'fingers'],
+	['chest']
+];
+
+const LAST_MICRO_KEY = 'stretchTimer.lastMicro';
+
+function loadLastMicro(): string[] {
+	try {
+		const ids = JSON.parse(localStorage.getItem(LAST_MICRO_KEY) ?? '[]');
+		return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+function saveLastMicro(ids: string[]): void {
+	try {
+		localStorage.setItem(LAST_MICRO_KEY, JSON.stringify(ids));
+	} catch {
+		// storage unavailable
+	}
+}
+
+/** At most this many extra moves for sore areas, so the break stays short. */
+const MICRO_EXTRA = 2;
+
+/**
+ * One move from each pool, preferring ones not in the last micro-break. Pools that match a
+ * pain-journal area from the past fortnight get a second move (up to two extra in all).
+ */
 function microStretches(): Stretch[] {
-	const ids = microPools.map((pool) => pick(pool, 1)[0]);
+	const last = new Set(loadLastMicro());
+	const sore = new Set(recentPainAreas());
+	let extra = 0;
+	const ids = microPools.flatMap((pool, i) => {
+		const fresh = pool.filter((id) => !last.has(id));
+		const order = [...pick(fresh, fresh.length), ...pick(pool.filter((id) => last.has(id)), pool.length)];
+		const want = extra < MICRO_EXTRA && pool.length > 1 && microPoolAreas[i].some((a) => sore.has(a)) ? 2 : 1;
+		if (want === 2) extra++;
+		return order.slice(0, want);
+	});
+	saveLastMicro(ids);
 	return ids.map((id) => {
 		const s = stock(id);
 		return { ...newStretch(), ...s, durationSeconds: s.sides === 'two' ? 10 : 20, photoId: null };
