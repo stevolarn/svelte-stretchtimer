@@ -1,7 +1,7 @@
 /** Practice history for the journal: logged sessions, plus older plays known only from routine completions. */
 import type { AppGoal, Routine, SessionEntry } from './types.ts';
 import { addDays } from './time.ts';
-import { isMuscle, muscleList, routineMuscles, type Muscle } from './muscles.ts';
+import { isMuscle, muscleList, musclesFor, routineMuscles, type Muscle } from './muscles.ts';
 
 export interface ActivityItem {
 	date: string;
@@ -16,10 +16,38 @@ export interface ActivityItem {
 	moves: string[];
 	muscles: Muscle[];
 	loads: { name: string; load: string }[];
+	/** seconds of work per muscle group (estimated from the routine when not recorded) */
+	work: Partial<Record<Muscle, number>>;
+	feel?: SessionEntry['feel'];
 	/** moves/muscles worked out from the routine as it is now, not recorded at the time */
 	estimated: boolean;
 	/** known only from the routine's completion dates (no time or length) */
 	older: boolean;
+}
+
+/**
+ * Seconds per muscle from a routine's plan (hold or rep time, both sides, every set),
+ * scaled to `seconds` when the actual length is known.
+ */
+function plannedWork(r: Routine, seconds?: number): Partial<Record<Muscle, number>> {
+	const raw = new Map<Muscle, number>();
+	let total = 0;
+	const sets = Math.max(1, r.sets ?? 1);
+	for (const st of r.stretches) {
+		const secs = Math.max(0, st.durationSeconds) * (st.sides === 'two' ? 2 : 1) * sets;
+		total += secs;
+		for (const m of new Set(musclesFor(st))) raw.set(m, (raw.get(m) ?? 0) + secs);
+	}
+	const scale = seconds !== undefined && total > 0 ? Math.min(1, seconds / total) : 1;
+	return Object.fromEntries([...raw].map(([m, v]) => [m, Math.round(v * scale)]));
+}
+
+/** Recorded work, else the routine's plan, else the session's length split across its muscles. */
+function workFor(s: SessionEntry, r: Routine | undefined, muscles: Muscle[]): Partial<Record<Muscle, number>> {
+	if (s.work) return Object.fromEntries(Object.entries(s.work).filter(([m]) => isMuscle(m)));
+	if (r && r.stretches.length) return plannedWork(r, s.seconds);
+	const each = muscles.length ? s.seconds / muscles.length : 0;
+	return Object.fromEntries(muscles.map((m) => [m, Math.round(each)]));
 }
 
 function noon(key: string): number {
@@ -38,6 +66,7 @@ export function activityItems(sessions: SessionEntry[], routines: Routine[], fro
 		if (s.date < from || s.date > to) continue;
 		const r = byId.get(s.routineId);
 		const recorded = s.muscles !== undefined || s.moves !== undefined;
+		const muscles: Muscle[] = recorded ? (s.muscles ?? []).filter(isMuscle) : r ? routineMuscles(r).map((m) => m.muscle) : [];
 		out.push({
 			date: s.date,
 			at: s.at,
@@ -47,7 +76,9 @@ export function activityItems(sessions: SessionEntry[], routines: Routine[], fro
 			gentle: s.gentle,
 			partial: s.partial,
 			moves: s.moves ?? (r ? r.stretches.map((st) => st.name) : []),
-			muscles: recorded ? (s.muscles ?? []).filter(isMuscle) : r ? routineMuscles(r).map((m) => m.muscle) : [],
+			muscles,
+			work: workFor(s, r, muscles),
+			feel: s.feel,
 			loads: s.loads ?? [],
 			estimated: !recorded && !!r,
 			older: false
@@ -68,6 +99,7 @@ export function activityItems(sessions: SessionEntry[], routines: Routine[], fro
 					name: r.name || 'Routine',
 					moves: r.stretches.map((st) => st.name),
 					muscles: routineMuscles(r).map((m) => m.muscle),
+					work: plannedWork(r),
 					loads: [],
 					estimated: true,
 					older: true
@@ -78,13 +110,20 @@ export function activityItems(sessions: SessionEntry[], routines: Routine[], fro
 	return out.sort((a, b) => b.at - a.at);
 }
 
-/** How many plays worked each muscle group, most first. */
-export function muscleTotals(items: ActivityItem[]): { muscle: Muscle; count: number }[] {
-	const counts = new Map<Muscle, number>();
-	for (const it of items) for (const m of new Set(it.muscles)) counts.set(m, (counts.get(m) ?? 0) + 1);
+/** Per muscle group: how many plays worked it and the seconds of work it got, most work first. */
+export function muscleTotals(items: ActivityItem[]): { muscle: Muscle; count: number; seconds: number }[] {
+	const counts = new Map<Muscle, { count: number; seconds: number }>();
+	for (const it of items) {
+		for (const m of new Set(it.muscles)) {
+			const c = counts.get(m) ?? { count: 0, seconds: 0 };
+			c.count++;
+			c.seconds += it.work[m] ?? 0;
+			counts.set(m, c);
+		}
+	}
 	return [...counts]
-		.map(([muscle, count]) => ({ muscle, count }))
-		.sort((a, b) => b.count - a.count || muscleList.indexOf(a.muscle) - muscleList.indexOf(b.muscle));
+		.map(([muscle, c]) => ({ muscle, ...c }))
+		.sort((a, b) => b.seconds - a.seconds || b.count - a.count || muscleList.indexOf(a.muscle) - muscleList.indexOf(b.muscle));
 }
 
 /* ----------------------------- practice summary ----------------------------- */

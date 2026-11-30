@@ -316,7 +316,13 @@ export interface SessionEntry {
 	muscles?: string[];
 	/** moves with a load set (dumbbell, band…) and the load used, for the load history on Stats */
 	loads?: { name: string; load: string }[];
+	/** seconds of work each muscle group got (muscles.ts keys), for the journal's muscle totals */
+	work?: Record<string, number>;
+	/** how the session felt, answered on the finish screen */
+	feel?: SessionFeel;
 }
+
+export type SessionFeel = 'easy' | 'right' | 'hard';
 
 export interface StorageSnapshot {
 	id: string;

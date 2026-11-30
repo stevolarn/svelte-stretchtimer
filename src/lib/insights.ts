@@ -242,3 +242,31 @@ export function loadHistories(sessions: SessionEntry[], log: PainEntry[] = [], t
 			return { name, steps, pain };
 		});
 }
+
+/** A load's weight when it reads as a number with an optional unit ("8 kg", "12.5lb", "10"). */
+export function parseLoad(load: string): { value: number; unit: string } | null {
+	const m = /^\s*(\d+(?:[.,]\d+)?)\s*(kg|kgs|lb|lbs|pounds?|kilos?)?\s*$/i.exec(load);
+	if (!m) return null;
+	const raw = (m[2] ?? '').toLowerCase();
+	const unit = raw.startsWith('k') ? 'kg' : raw ? 'lb' : '';
+	return { value: Number(m[1].replace(',', '.')), unit };
+}
+
+export interface LoadTrend {
+	/** one point per load step, oldest first */
+	points: { date: string; value: number }[];
+	unit: string;
+	/** current minus first */
+	change: number;
+}
+
+/** A chartable weight history: every step reads as a number in the same unit, and there are two or more. */
+export function loadTrend(h: LoadHistory): LoadTrend | null {
+	if (h.steps.length < 2) return null;
+	const parsed = h.steps.map((s) => ({ date: s.from, p: parseLoad(s.load) }));
+	if (parsed.some((x) => !x.p)) return null;
+	const unit = parsed[0].p!.unit;
+	if (parsed.some((x) => x.p!.unit !== unit)) return null;
+	const points = parsed.map((x) => ({ date: x.date, value: x.p!.value }));
+	return { points, unit, change: points[points.length - 1].value - points[0].value };
+}

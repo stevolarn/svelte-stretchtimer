@@ -16,6 +16,7 @@
 		logMorningCheck,
 		morningChecks,
 		painLog,
+		sessions,
 		routines,
 		saveAll,
 		shuffleMicroBreak,
@@ -268,12 +269,13 @@
 
 	/** The first routine whose recent pain says do a bit less, with what easing it would change. */
 	const easing = $derived.by(() => {
-		if (!settings.painAlerts) return null;
-		const log = settings.painTracking ? painLog : [];
-		const checks = settings.morningCheck ? morningChecks : [];
+		if (!settings.painAlerts && !settings.progressPrompts) return null;
+		const log = settings.painAlerts && settings.painTracking ? painLog : [];
+		const checks = settings.painAlerts && settings.morningCheck ? morningChecks : [];
+		const rated = settings.progressPrompts ? sessions : [];
 		const today = todayKey(now);
 		for (const r of routines) {
-			const why = needsEasing(r, log, checks, today);
+			const why = needsEasing(r, log, checks, today, rated);
 			if (why) return { routine: r, reason: why.reason, plan: easeRoutine(r) };
 		}
 		return null;

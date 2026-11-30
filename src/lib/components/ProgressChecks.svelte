@@ -2,6 +2,7 @@
 	import Modal from './Modal.svelte';
 	import {
 		progressChecks,
+		functionChecks,
 		settings,
 		addProgressCheck,
 		logProgress,
@@ -11,6 +12,7 @@
 	} from '$lib/stores.svelte';
 	import { SUGGESTED_CHECKS, checkSummary } from '$lib/progressChecks';
 	import { todayKey } from '$lib/time';
+	import { MEANINGFUL_CHANGE, nextFunctionCheck, taskHistories, type TaskHistory } from '$lib/recovery';
 	import type { ProgressCheck } from '$lib/types';
 
 	const goal = $derived(settings.goal ?? 'recovery');
@@ -18,6 +20,16 @@
 	const archived = $derived(progressChecks.filter((c) => c.archived));
 	const allSuggestions = Object.values(SUGGESTED_CHECKS).flat();
 	const suggestions = $derived(SUGGESTED_CHECKS[goal].filter((s) => !progressChecks.some((c) => c.name === s.name)));
+
+	/** Everyday tasks rated in the check-ins on Home (PSFS, 0 = can't do it, 10 = as before). */
+	const tasks = $derived(taskHistories(functionChecks));
+	const nextCheck = $derived(nextFunctionCheck(functionChecks));
+	let task = $state<TaskHistory | null>(null);
+	function taskSpark(t: TaskHistory): string {
+		const vals = t.points.slice(-10).map((p) => p.score);
+		if (vals.length < 2) return '';
+		return vals.map((v, i) => `${i ? 'L' : 'M'}${((i / (vals.length - 1)) * 60).toFixed(1)} ${(18 - (v / 10) * 16).toFixed(1)}`).join(' ');
+	}
 
 	let adding = $state(false);
 	let name = $state('');
@@ -128,6 +140,31 @@
 			{/each}
 		</ul>
 	{/if}
+	{#if tasks.length}
+		<p class="section-label tasks-label">Everyday tasks</p>
+		<p class="small muted tasks-note">From your task check-ins on Home, scored 0 (can't do it) to 10 (as easy as before).</p>
+		<ul class="checks">
+			{#each tasks.slice(0, 6) as t (t.activity)}
+				{@const last = t.points[t.points.length - 1]}
+				<li>
+					<button class="check" type="button" onclick={() => (task = t)}>
+						<span class="info">
+							<strong>{t.activity}</strong>
+							<span class="small muted">{last.score}/10 · {dayLabel(last.date)}</span>
+							{#if t.change !== undefined}
+								<span class="small delta" class:good={t.change >= MEANINGFUL_CHANGE} class:bad={t.change <= -MEANINGFUL_CHANGE}>
+									{t.change > 0 ? '+' : ''}{t.change} since {dayLabel(t.points[0].date)}
+								</span>
+							{/if}
+						</span>
+						{#if taskSpark(t)}
+							<svg class="spark" viewBox="-2 0 64 20" aria-hidden="true"><path d={taskSpark(t)} /></svg>
+						{/if}
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if archived.length}
 		<p class="small muted archived">
 			Archived: {#each archived as c, i (c.id)}<button class="linkish" type="button" onclick={() => archiveProgressCheck(c.id, false)}>{c.name}</button>{i < archived.length - 1 ? ', ' : ''}{/each}
@@ -170,6 +207,34 @@
 			</div>
 			<button class="btn primary" type="submit" disabled={!name.trim()}>Add check</button>
 		</form>
+	</Modal>
+{/if}
+
+{#if task}
+	<Modal title={task.activity} subtitle="Task check-in scores, 0 to 10" onclose={() => (task = null)}>
+		<ul class="history">
+			{#each [...task.points].reverse() as p (p.date)}
+				<li class="spread"><span>{dayLabel(p.date)}</span><strong>{p.score}/10</strong></li>
+			{/each}
+		</ul>
+		{#if task.change !== undefined}
+			<p class="small muted">
+				{task.change >= MEANINGFUL_CHANGE
+					? `Up ${task.change} points: a real improvement.`
+					: task.change <= -MEANINGFUL_CHANGE
+						? `Down ${-task.change} points. Worth mentioning if you see a clinician.`
+						: `A change of ${MEANINGFUL_CHANGE} points or more is what usually counts as real progress.`}
+			</p>
+		{/if}
+		<p class="small muted">
+			{#if !settings.functionChecks}
+				Task check-ins are off. Turn them on in Settings to keep rating this.
+			{:else if nextCheck <= todayKey()}
+				A check-in is due now. You'll find it on <a class="link" href="/" onclick={() => (task = null)}>Home</a>.
+			{:else}
+				Next check-in on Home around {dayLabel(nextCheck)}.
+			{/if}
+		</p>
 	</Modal>
 {/if}
 
@@ -234,6 +299,8 @@
 	.spark path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 	.log-btn { flex: none; color: var(--accent); font-weight: 700; }
 	.archived { margin: 0.6rem 0 0; }
+	.tasks-label { margin: 0.9rem 0 0.1rem; }
+	.tasks-note { margin: 0 0 0.2rem; }
 	.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 	.sugg-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 	.sugg {

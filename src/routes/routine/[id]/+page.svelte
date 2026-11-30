@@ -12,6 +12,7 @@
 		morningChecks,
 		newStretch,
 		painLog,
+		sessions,
 		saveAll,
 		settings,
 		skipProgress,
@@ -313,7 +314,7 @@
 	// Switched-off tracking doesn't count, so old scores or mornings can't trigger or block it.
 	const progress = $derived(
 		routine && settings.progressPrompts
-			? readyToProgress(routine, settings.painTracking ? painLog : [], settings.morningCheck ? morningChecks : [])
+			? readyToProgress(routine, settings.painTracking ? painLog : [], settings.morningCheck ? morningChecks : [], todayKey(), sessions)
 			: null
 	);
 	/** What "Step up" would change, shown before it's applied. */
@@ -347,9 +348,16 @@
 
 	/* ---------------------------- ease off? ---------------------------- */
 
+	// Pain and morning signals follow the pain alerts switch; "how did it feel?" answers follow progress prompts.
 	const easing = $derived(
-		settings.painAlerts && routine
-			? needsEasing(routine, settings.painTracking ? painLog : [], settings.morningCheck ? morningChecks : [])
+		routine && (settings.painAlerts || settings.progressPrompts)
+			? needsEasing(
+					routine,
+					settings.painAlerts && settings.painTracking ? painLog : [],
+					settings.painAlerts && settings.morningCheck ? morningChecks : [],
+					todayKey(),
+					settings.progressPrompts ? sessions : []
+				)
 			: null
 	);
 	const easePlan = $derived(easing && routine ? easeRoutine(routine) : null);
@@ -462,7 +470,11 @@
 		<section class="card progress-card" aria-labelledby="progress-title">
 			<h2 id="progress-title">Ready to progress?</h2>
 			<p class="muted small">
-				Played on {progress.plays} days in the last two weeks, pain no higher than {progress.worst}/10 and no worse mornings.
+				{#if progress.byFeel}
+					Your last three plays felt easy, with no hard ones in the last two weeks.
+				{:else}
+					Played on {progress.plays} days in the last two weeks, pain no higher than {progress.worst}/10 and no worse mornings.
+				{/if}
 				Change one thing at a time, then see how the next morning feels.
 			</p>
 			{#if previewing && stepPlan.changes.length > 0}

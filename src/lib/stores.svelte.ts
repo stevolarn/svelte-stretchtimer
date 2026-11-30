@@ -1,4 +1,4 @@
-import type { ProgressCheck, AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
+import type { ProgressCheck, AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, SessionFeel, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
 import { showToast } from './toast.svelte.ts';
 import {
 	deletePhotoData,
@@ -622,7 +622,35 @@ export function starterRoutine(kind: StarterRoutineKind): Routine {
 
 export function getRoutine(id: string): Routine | undefined {
 	if (id === MICRO_BREAK_ID) return microBreak.routine ?? undefined;
+	if (id === FOCUS_ID) return focusSession.routine ?? undefined;
 	return routines.find((r) => r.id === id);
+}
+
+/* --------------------------- focus session --------------------------- */
+
+/** A short one-off session on one body region, started from the journal; never saved with the routines. */
+export const FOCUS_ID = 'focus';
+export const focusSession = $state<{ routine: Routine | null }>({ routine: null });
+
+/** Set up the focus session from library moves, one set each. */
+export function startFocus(label: string, moves: StockStretch[]): Routine {
+	const routine = newRoutine(`${label} focus`, 5);
+	routine.id = FOCUS_ID;
+	routine.stretches = moves.map(stretchFromStock);
+	focusSession.routine = routine;
+	return routine;
+}
+
+/** Append library moves to a saved routine, skipping any it already has. Returns how many were added. */
+export function addMovesToRoutine(id: string, moves: StockStretch[]): number {
+	const r = routines.find((item) => item.id === id);
+	if (!r) return 0;
+	const have = new Set(r.stretches.map((st) => st.name.trim().toLowerCase()));
+	const fresh = moves.filter((m) => !have.has(m.name.toLowerCase()));
+	if (!fresh.length) return 0;
+	r.stretches = [...r.stretches, ...fresh.map(stretchFromStock)];
+	saveAll();
+	return fresh.length;
 }
 
 /* --------------------------- micro-break --------------------------- */
@@ -1044,7 +1072,7 @@ export function easeAllForFlare(): number {
 	const done = new Set(flare.eased ?? []);
 	let changed = 0;
 	for (const r of routines) {
-		if (r.id === MICRO_BREAK_ID || done.has(r.id) || r.stretches.length === 0) continue;
+		if (r.id === MICRO_BREAK_ID || r.id === FOCUS_ID || done.has(r.id) || r.stretches.length === 0) continue;
 		const result = easeRoutine(r);
 		if (result.changes.length === 0) continue;
 		r.stretches = result.routine.stretches;
@@ -1067,9 +1095,21 @@ export function endFlare(outcome: Flare['outcome'], now: Date = new Date()): voi
 }
 
 /** Log a played session (finished or ended early) for the history on Stats. */
-export function logSession(entry: Omit<SessionEntry, 'date' | 'at'>, now: Date = new Date()): void {
-	sessions.push({ ...entry, date: todayKey(now), at: now.getTime() });
+/** Log a play; returns its `at`. */
+export function logSession(entry: Omit<SessionEntry, 'date' | 'at'>, now: Date = new Date()): number {
+	const at = now.getTime();
+	sessions.push({ ...entry, date: todayKey(now), at });
 	if (sessions.length > 1000) sessions.splice(0, sessions.length - 1000);
+	saveSessions(sessions);
+	return at;
+}
+
+/** Record how the latest session of this routine felt (finish screen); null clears it. */
+export function setSessionFeel(routineId: string, at: number, feel: SessionFeel | null): void {
+	const last = sessions.findLast((s) => s.at === at && s.routineId === routineId);
+	if (!last) return;
+	if (feel) last.feel = feel;
+	else delete last.feel;
 	saveSessions(sessions);
 }
 
@@ -1174,7 +1214,7 @@ function importPain(value: unknown, idMap: Map<string, string>): number {
 		const oldId = typeof p.routineId === 'string' ? p.routineId : null;
 		// The micro-break has a fixed id and isn't in the routine list.
 		const routineId =
-			oldId === null || oldId === MICRO_BREAK_ID
+			oldId === null || oldId === MICRO_BREAK_ID || oldId === FOCUS_ID
 				? oldId
 				: (idMap.get(oldId) ?? (routines.some((r) => r.id === oldId) ? oldId : null));
 		const spots = cleanSpots(p.spots);
@@ -1215,6 +1255,14 @@ function cleanLoads(value: unknown): { name: string; load: string }[] {
 }
 
 /** Merge backed-up sessions, skipping ones already here (same timestamp) and mapping routine ids. */
+/** Per-muscle seconds from a backup: known muscles, finite non-negative numbers only. */
+function cleanWork(value: unknown): Record<string, number> | undefined {
+	if (!isRecord(value)) return undefined;
+	const out: Record<string, number> = {};
+	for (const [k, v] of Object.entries(value)) if (isMuscle(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = Math.round(v);
+	return Object.keys(out).length ? out : undefined;
+}
+
 function importSessions(value: unknown, idMap: Map<string, string>): void {
 	if (!Array.isArray(value)) return;
 	const seen = new Set(sessions.map((s) => s.at));
@@ -1234,7 +1282,9 @@ function importSessions(value: unknown, idMap: Map<string, string>): void {
 			...(Array.isArray(s.moves) && s.moves.some((m) => typeof m === 'string') && {
 				moves: s.moves.filter((m): m is string => typeof m === 'string').slice(0, 60).map((m) => m.slice(0, 80))
 			}),
-			...(Array.isArray(s.muscles) && s.muscles.some(isMuscle) && { muscles: [...new Set(s.muscles.filter(isMuscle))] })
+			...(Array.isArray(s.muscles) && s.muscles.some(isMuscle) && { muscles: [...new Set(s.muscles.filter(isMuscle))] }),
+			...(cleanWork(s.work) && { work: cleanWork(s.work) }),
+			...((s.feel === 'easy' || s.feel === 'right' || s.feel === 'hard') && { feel: s.feel })
 		});
 		seen.add(s.at);
 		added += 1;

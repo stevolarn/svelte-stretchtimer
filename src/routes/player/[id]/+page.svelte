@@ -21,8 +21,10 @@
 		gentleVersion,
 		getRoutine,
 		logPain,
+		setSessionFeel,
 		painLog,
 		MICRO_BREAK_ID,
+		FOCUS_ID,
 		microBreak,
 		setLastPainAreas,
 		settings,
@@ -44,9 +46,11 @@
 	import { musclesFor } from '$lib/muscles';
 	import PainAreaChips from '$lib/components/PainAreaChips.svelte';
 	import PainEntryEditor from '$lib/components/PainEntryEditor.svelte';
-	import type { PainArea, PainEntry, Stretch } from '$lib/types';
+	import type { PainArea, PainEntry, SessionFeel, Stretch } from '$lib/types';
 
 	const isMicro = $derived(page.params.id === MICRO_BREAK_ID);
+	/** A one-off focus session from the journal: no editor to go back to, nothing to rate. */
+	const isFocus = $derived(page.params.id === FOCUS_ID);
 	// Opened directly (reload or shortcut): shuffle one up rather than showing a missing routine.
 	if (page.params.id === MICRO_BREAK_ID && !microBreak.routine) shuffleMicroBreak();
 	const saved = $derived(getRoutine(page.params.id ?? ''));
@@ -81,6 +85,22 @@
 		painScore = null;
 		painAreas = [];
 	}
+
+	/** "How did that feel?" on the finish screen; feeds the step-up and ease-off suggestions. */
+	let feel = $state<SessionFeel | null>(null);
+	const feelOptions: { value: SessionFeel; label: string }[] = [
+		{ value: 'easy', label: 'Easy' },
+		{ value: 'right', label: 'About right' },
+		{ value: 'hard', label: 'Hard' }
+	];
+	function rateFeel(value: SessionFeel): void {
+		if (!player.routineId || player.loggedAt === null) return;
+		feel = feel === value ? null : value;
+		setSessionFeel(player.routineId, player.loggedAt, feel);
+	}
+	$effect(() => {
+		if (player.status !== 'finished') feel = null;
+	});
 
 	const segment = $derived(player.segments[player.index] ?? null);
 	const nextSegment = $derived(player.segments[player.index + 1] ?? null);
@@ -300,7 +320,12 @@
 </svelte:head>
 
 {#if player.status === 'idle'}
-	{#if !routine || routine.stretches.length === 0}
+	{#if isFocus && !routine}
+		<div class="card" style="margin: 1.5rem 1rem; max-width: 480px">
+			<p class="muted" style="margin: 0">Pick an area under Body balance in the journal to start a focus session.</p>
+			<a class="btn small" href="/journal" style="margin-top: 0.6rem">← Journal</a>
+		</div>
+	{:else if !routine || routine.stretches.length === 0}
 		<div class="card" style="margin: 1.5rem 1rem; max-width: 480px">
 			<p class="muted" style="margin: 0">{routine ? 'This routine has no stretches yet.' : 'This routine doesn’t exist any more.'}</p>
 			<a class="btn small" href={routine ? `/routine/${routine.id}` : '/'} style="margin-top: 0.6rem">
@@ -312,6 +337,8 @@
 			<div class="pl-top">
 				{#if isMicro}
 					<button class="pl-back" onclick={shuffleMicroBreak}>↻ Shuffle</button>
+				{:else if isFocus}
+					<a class="pl-back" href="/journal">‹ Journal</a>
 				{:else}
 					<a class="pl-back" href={`/routine/${routine.id}`}>‹ Edit</a>
 				{/if}
@@ -598,6 +625,27 @@
 					{/if}
 				</span>
 			</div>
+			{#if !isMicro && !isFocus && !player.partial && !gentle && player.loggedAt !== null}
+				<div class="feel-check" role="group" aria-labelledby="feel-q">
+					<span id="feel-q" class="small">How did that feel? <span class="muted">(optional)</span></span>
+					<div class="feel-chips">
+						{#each feelOptions as o (o.value)}
+							<button class="feel-chip" class:on={feel === o.value} aria-pressed={feel === o.value} onclick={() => rateFeel(o.value)}>{o.label}</button>
+						{/each}
+					</div>
+					{#if feel}
+						<span class="small muted feel-note">
+							{!settings.progressPrompts
+								? 'Noted.'
+								: feel === 'easy'
+									? 'Noted. A few easy plays in a row and the app will suggest a step up.'
+									: feel === 'hard'
+										? 'Noted. Two hard plays in a row and it will suggest easing off.'
+										: 'Noted. That’s the sweet spot.'}
+						</span>
+					{/if}
+				</div>
+			{/if}
 			{#if settings.painTracking}
 				<div class="pain-check" role="group" aria-labelledby="pain-q">
 					{#if painScore === null}
@@ -713,6 +761,41 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
+	}
+
+	/* ---------- how did it feel ---------- */
+	.feel-check {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.45rem;
+		width: min(100%, 360px);
+		margin: 0.25rem 0 0.5rem;
+	}
+	.feel-chips {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 0.4rem;
+		width: 100%;
+	}
+	.feel-chip {
+		min-height: 44px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-size: 0.9rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.feel-chip.on {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: #fff;
+	}
+	.feel-note {
+		text-align: center;
 	}
 
 	/* ---------- pain check-in ---------- */

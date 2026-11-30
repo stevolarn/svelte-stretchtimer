@@ -1,5 +1,5 @@
 import type { Routine, Segment, SessionEntry, Settings } from './types.ts';
-import { routineMuscles } from './muscles.ts';
+import { musclesFor, routineMuscles } from './muscles.ts';
 import { beepFinish, beepMetronome, beepRep, beepSideSwitch, beepStart, beepTick, speak, stopSpeaking, vibrate } from './audio.ts';
 import { buildTimeline } from './timeline.ts';
 import { creditToday, logSession, recordCompletion } from './stores.svelte.ts';
@@ -23,6 +23,8 @@ export interface PlayerUiState {
 	played: number;
 	/** ended early but counted */
 	partial: boolean;
+	/** `at` of the session this run logged (null when it logged none), so the finish screen tags the right one */
+	loggedAt: number | null;
 }
 
 export const player = $state<PlayerUiState>({
@@ -36,7 +38,8 @@ export const player = $state<PlayerUiState>({
 	rep: 0,
 	speed: 1,
 	played: 0,
-	partial: false
+	partial: false,
+	loggedAt: null
 });
 
 /* ------------------------- engine internals ------------------------- */
@@ -198,7 +201,7 @@ function finish(settings: Settings, partial = false): void {
 	if (!finished) {
 		finished = true;
 		if (player.routineId && Math.round(player.played) > 0) {
-			logSession({
+			player.loggedAt = logSession({
 				routineId: player.routineId,
 				name: player.routineName || 'Routine',
 				seconds: Math.round(player.played),
@@ -229,7 +232,7 @@ function startTimer(): void {
  * What was actually played: move names, muscles worked and loads used, from the moves reached
  * (all of them on a full finish; up to the current one when ended early).
  */
-function playedDetail(partial: boolean): Pick<SessionEntry, 'moves' | 'muscles' | 'loads'> {
+function playedDetail(partial: boolean): Pick<SessionEntry, 'moves' | 'muscles' | 'loads' | 'work'> {
 	const reached = player.segments.slice(0, partial ? player.index + 1 : player.segments.length);
 	const stretches = [...new Set(reached.flatMap((seg) => (seg.kind !== 'break' && seg.stretch ? [seg.stretch] : [])))];
 	const moves = [...new Set(stretches.map((st) => st.name || 'Untitled stretch'))];
@@ -246,11 +249,42 @@ function playedDetail(partial: boolean): Pick<SessionEntry, 'moves' | 'muscles' 
 		byName.set(name, list);
 	}
 	const loads = [...byName].map(([name, list]) => ({ name, load: list.join(' / ') }));
+	const work = muscleWork(partial);
 	return {
 		...(moves.length && { moves }),
 		...(muscles.length && { muscles }),
-		...(loads.length && { loads })
+		...(loads.length && { loads }),
+		...(work && { work })
 	};
+}
+
+/**
+ * Seconds each muscle group was worked: every move segment reached counts its length
+ * (the current one only as far as it got), scaled down to the time actually played when
+ * skips make the plan longer than that.
+ */
+function muscleWork(partial: boolean): Record<string, number> | undefined {
+	const raw = new Map<string, number>();
+	let planned = 0;
+	const last = partial ? player.index : player.segments.length - 1;
+	for (let i = 0; i <= last; i++) {
+		const seg = player.segments[i];
+		if (!seg) continue;
+		const secs = i === player.index && partial ? Math.min(seg.seconds, player.elapsed) : seg.seconds;
+		if (secs <= 0) continue;
+		// Breaks count toward the planned time (played includes them) but give no work.
+		planned += secs;
+		if (seg.kind === 'break' || !seg.stretch) continue;
+		for (const m of new Set(musclesFor(seg.stretch))) raw.set(m, (raw.get(m) ?? 0) + secs);
+	}
+	if (!raw.size) return undefined;
+	const scale = planned > player.played && planned > 0 ? player.played / planned : 1;
+	const out: Record<string, number> = {};
+	for (const [m, v] of raw) {
+		const secs = Math.round(v * scale);
+		if (secs > 0) out[m] = secs;
+	}
+	return Object.keys(out).length ? out : undefined;
 }
 
 export function startPlayer(routine: Routine, currentSettings: Settings, gentle = false): void {
@@ -261,6 +295,7 @@ export function startPlayer(routine: Routine, currentSettings: Settings, gentle 
 	finished = false;
 	player.played = 0;
 	player.partial = false;
+	player.loggedAt = null;
 	const segments = buildTimeline(routine, currentSettings);
 	player.status = segments.length > 0 ? 'running' : 'idle';
 	player.routineId = routine.id;

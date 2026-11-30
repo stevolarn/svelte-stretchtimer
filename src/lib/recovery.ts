@@ -1,4 +1,4 @@
-import type { FunctionCheck, MorningCheck, PainEntry, Routine, Stretch } from './types.ts';
+import type { FunctionCheck, MorningCheck, PainEntry, Routine, SessionEntry, Stretch } from './types.ts';
 import { addDays, todayKey } from './time.ts';
 import { clampReps, clampRepSeconds } from './timeline.ts';
 
@@ -80,31 +80,49 @@ export function daysPractised(completedDates: string[], days = 30, today: string
 
 export interface ProgressReady {
 	plays: number;
+	/** highest pain score after a full play (pain route only) */
 	worst: number;
+	/** decided from "how did that feel?" answers rather than pain scores */
+	byFeel?: boolean;
+}
+
+/** Full (not gentle, not ended early) plays of a routine since `from` that were rated, oldest first. */
+function ratedPlays(r: Routine, sessions: SessionEntry[], from: string, today: string): SessionEntry[] {
+	return sessions
+		.filter((s) => s.routineId === r.id && s.feel && !s.gentle && !s.partial && s.date >= from && s.date <= today)
+		.sort((a, b) => a.at - b.at);
 }
 
 /**
- * Suggest progressing a routine after a calm fortnight: played on six or more
- * days, at least three pain scores after full (not gentle) plays all 3 or
- * under, and no worse mornings.
+ * Suggest progressing a routine after a calm fortnight. With pain scores: played on six
+ * or more days, at least three scores after full (not gentle) plays all 3 or under.
+ * Without them: the last three rated full plays all felt easy (and none hard).
+ * Either way, no worse mornings and no pain above 3 after a full play.
  * The choice is the user's; this only decides when to ask.
  */
 export function readyToProgress(
 	r: Routine,
 	log: PainEntry[],
 	checks: MorningCheck[],
-	today: string = todayKey()
+	today: string = todayKey(),
+	sessions: SessionEntry[] = []
 ): ProgressReady | null {
 	const from = addDays(today, -13);
 	if (r.progressAnswered && r.progressAnswered >= from) return null;
-	const plays = new Set((r.completions ?? []).filter((d) => d >= from)).size;
-	if (plays < 6) return null;
-	const scores = log.filter((p) => p.routineId === r.id && !p.gentle && p.date >= from).map((p) => p.score);
-	if (scores.length < 3) return null;
-	const worst = Math.max(...scores);
-	if (worst > 3) return null;
 	if (checks.some((c) => c.date >= from && c.verdict === 'worse')) return null;
-	return { plays, worst };
+	const plays = new Set((r.completions ?? []).filter((d) => d >= from)).size;
+	const scores = log.filter((p) => p.routineId === r.id && !p.gentle && p.date >= from).map((p) => p.score);
+	const worst = scores.length ? Math.max(...scores) : 0;
+	if (worst > 3) return null;
+	if (plays >= 6 && scores.length >= 3) return { plays, worst };
+	const rated = ratedPlays(r, sessions, from, today);
+	const lastThree = rated.slice(-3);
+	// Easy on at least two different days, so one keen afternoon doesn't count as a trend.
+	const easyDays = new Set(lastThree.map((s) => s.date)).size;
+	if (lastThree.length === 3 && easyDays >= 2 && lastThree.every((s) => s.feel === 'easy') && !rated.some((s) => s.feel === 'hard')) {
+		return { plays: Math.max(plays, lastThree.length), worst, byFeel: true };
+	}
+	return null;
 }
 
 /* ------------------------- graded dose changes ------------------------- */
@@ -194,17 +212,23 @@ export interface EaseReason {
 
 /**
  * Suggest easing off when the last two full (not gentle) plays of this routine in the past
- * week both scored 6+, or two mornings this week were worse the day after playing it.
+ * week both scored 6+, the last two rated full plays both felt hard, or two mornings this
+ * week were worse the day after playing it.
  * Quiet for a week after the prompt is answered.
  */
 export function needsEasing(
 	r: Routine,
 	log: PainEntry[],
 	checks: MorningCheck[],
-	today: string = todayKey()
+	today: string = todayKey(),
+	sessions: SessionEntry[] = []
 ): EaseReason | null {
 	const from = addDays(today, -6);
 	if (r.easeAnswered && r.easeAnswered >= from) return null;
+	const rated = ratedPlays(r, sessions, from, today).slice(-2);
+	if (rated.length === 2 && rated.every((s) => s.feel === 'hard')) {
+		return { reason: 'You rated your last two plays of this routine as hard.' };
+	}
 	const recent = log
 		.filter((p) => p.routineId === r.id && !p.gentle && p.date >= from && p.date <= today)
 		.sort((a, b) => a.at - b.at)
@@ -283,6 +307,50 @@ export function functionChange(checks: FunctionCheck[]): FunctionChangeResult | 
 	if (baseline === null || latest === null) return null;
 	const change = latest - baseline;
 	return { baseline, latest, change, meaningful: Math.abs(change) >= MEANINGFUL_CHANGE };
+}
+
+export interface TaskHistory {
+	/** as last written */
+	activity: string;
+	/** one score per check that rated it, oldest first */
+	points: { date: string; score: number }[];
+	/** latest minus first; undefined with a single score */
+	change?: number;
+}
+
+/** Each everyday task's scores across check-ins (matched case-insensitively), most recently rated first. */
+export function taskHistories(checks: FunctionCheck[]): TaskHistory[] {
+	const by = new Map<string, TaskHistory & { last: number }>();
+	const sorted = [...checks].sort((a, b) => a.date.localeCompare(b.date));
+	sorted.forEach((c, i) => {
+		const seen = new Set<string>();
+		for (const it of c.items) {
+			const key = it.activity.trim().toLowerCase();
+			// One score per task per check, even if it was typed twice.
+			if (!key || seen.has(key) || !Number.isFinite(it.score)) continue;
+			seen.add(key);
+			let h = by.get(key);
+			if (!h) by.set(key, (h = { activity: it.activity.trim(), points: [], last: i }));
+			h.activity = it.activity.trim();
+			h.last = i;
+			h.points.push({ date: c.date, score: it.score });
+		}
+	});
+	return [...by.values()]
+		.sort((a, b) => b.last - a.last || a.activity.localeCompare(b.activity))
+		.map(({ activity, points }) => ({
+			activity,
+			points,
+			...(points.length > 1 && { change: points[points.length - 1].score - points[0].score })
+		}));
+}
+
+/** When the next check-in is due (today when one is already due). */
+export function nextFunctionCheck(checks: FunctionCheck[], today: string = todayKey()): string {
+	if (!checks.length) return today;
+	const latest = checks.reduce((d, c) => (c.date > d ? c.date : d), checks[0].date);
+	const next = addDays(latest, FUNCTION_EVERY_DAYS);
+	return next < today ? today : next;
 }
 
 export interface NotImproving {

@@ -1,6 +1,15 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { painLog, routines, sessions, settings } from '$lib/stores.svelte';
+	import { goto } from '$app/navigation';
+	import { painLog, routines, sessions, settings, startFocus, addMovesToRoutine, stretchFromStock, newRoutine, FOCUS_ID } from '$lib/stores.svelte';
+	import { focusMoves, BASIC_EQUIPMENT, FOCUS_BLURB } from '$lib/focus';
+	import { routineEquipment } from '$lib/stockTags';
+	import { buildTimeline, timelineTotal, stretchDurationLabel } from '$lib/timeline';
+	import { formatSeconds } from '$lib/time';
+	import { showToast } from '$lib/toast.svelte';
+	import Modal from '$lib/components/Modal.svelte';
+	import PhotoThumb from '$lib/components/PhotoThumb.svelte';
+	import type { StockStretch } from '$lib/types';
 	import { todayKey, addDays } from '$lib/time';
 	import {
 		rangeStart,
@@ -18,7 +27,7 @@
 	import BodyMap, { painColor } from '$lib/components/BodyMap.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import PainEntryEditor from '$lib/components/PainEntryEditor.svelte';
-	import { nerveSummary, nerveRising } from '$lib/insights';
+	import { nerveSummary, nerveRising, loadHistories, loadTrend, type LoadTrend } from '$lib/insights';
 	import { activityItems, muscleTotals, practiceWeeks, regionCoverage, weeklyTarget, type ActivityItem } from '$lib/activity';
 	import { muscleLabels } from '$lib/muscles';
 	import { formatDuration } from '$lib/sessions';
@@ -57,6 +66,7 @@
 	const activity = $derived(allActivity.filter((a) => a.date >= from && a.date <= today));
 	const practisedDays = $derived(new Set(activity.map((a) => a.date)));
 	const muscles = $derived(muscleTotals(activity));
+	const muscleMax = $derived(Math.max(0, ...muscles.map((m) => m.seconds)));
 	const inRange = $derived(filterEntries(painLog, from, today, 'all'));
 	const presentAreas = $derived(PAIN_AREAS.filter((a) => inRange.some((e) => entryAreas(e).includes(a.id))));
 	const area = $derived<AreaFilter>(
@@ -111,6 +121,46 @@
 					? 'Keeping the areas around a sore spot moving, not just the spot itself, supports recovery. Areas left for a week or more are worth adding back gently.'
 					: 'A balanced routine works the whole body over a week.'
 	);
+	/* ------------------- focus session from a Body balance tile ------------------- */
+	let focus = $state<{ id: string; label: string; daysSince: number | null } | null>(null);
+	let focusList = $state<StockStretch[]>([]);
+	let focusAdding = $state(false);
+	/** Basic kit plus whatever your routines already use (bands, dumbbells…). */
+	const kit = $derived(new Set([...BASIC_EQUIPMENT, ...routines.flatMap((r) => routineEquipment(r))]));
+	const focusSeconds = $derived.by(() => {
+		if (!focusList.length) return 0;
+		const r = newRoutine('', 5);
+		r.stretches = focusList.map(stretchFromStock);
+		return timelineTotal(buildTimeline(r, settings));
+	});
+	const focusStretches = $derived(focusList.map(stretchFromStock));
+	function openFocus(r: { id: string; label: string; daysSince: number | null }): void {
+		focus = r;
+		focusAdding = false;
+		focusList = focusMoves(r.id, settings.goal, kit);
+	}
+	function shuffleFocus(): void {
+		if (!focus) return;
+		const before = new Set(focusList.map((m) => m.id));
+		let next = focusMoves(focus.id, settings.goal, kit);
+		// A few tries for a set that isn't identical to the one showing.
+		for (let i = 0; i < 4 && next.every((m) => before.has(m.id)); i++) next = focusMoves(focus.id, settings.goal, kit);
+		focusList = next;
+	}
+	function playFocus(): void {
+		if (!focus || !focusList.length) return;
+		startFocus(focus.label, focusList);
+		focus = null;
+		goto(`/player/${FOCUS_ID}`);
+	}
+	function addFocusTo(id: string, name: string): void {
+		const n = addMovesToRoutine(id, focusList);
+		focus = null;
+		showToast(n ? `Added ${n} ${n === 1 ? 'move' : 'moves'} to ${name || 'your routine'}` : `${name || 'That routine'} already has these moves`, {
+			action: 'Open',
+			onAction: () => goto(`/routine/${id}`)
+		});
+	}
 	function sinceLabel(d: number | null): string {
 		if (d === null) return 'Not yet';
 		if (d === 0) return 'Today';
@@ -122,6 +172,39 @@
 	}
 	function minutesLabel(sec: number): string {
 		return sec >= 3600 ? `${(sec / 3600).toFixed(1)} h` : `${Math.round(sec / 60)} min`;
+	}
+	/** Short work time for the muscle bars: seconds under a minute, else minutes or hours. */
+	function workLabel(sec: number): string {
+		if (sec < 60) return `${Math.round(sec)} s`;
+		return sec >= 3600 ? `${(sec / 3600).toFixed(1)} h` : `${Math.round(sec / 60)} min`;
+	}
+	/** Weights and bands per move, most recently used first; a step chart when every load is a number in one unit. */
+	const loads = $derived(
+		loadHistories(sessions, painLog, today)
+			.slice(0, 6)
+			.map((h) => ({ ...h, trend: loadTrend(h) }))
+	);
+	const SPARK_W = 120;
+	const SPARK_H = 34;
+	/** Step line from the first load to today, scaled to the move's own range. */
+	function loadPath(t: LoadTrend): string {
+		const t0 = parseKey(t.points[0].date).getTime();
+		const t1 = Math.max(parseKey(today).getTime(), t0 + 1);
+		const vals = t.points.map((p) => p.value);
+		const lo = Math.min(...vals);
+		const hi = Math.max(...vals);
+		const x = (d: string) => ((parseKey(d).getTime() - t0) / (t1 - t0)) * (SPARK_W - 4) + 2;
+		const y = (v: number) => (hi === lo ? SPARK_H / 2 : SPARK_H - 3 - ((v - lo) / (hi - lo)) * (SPARK_H - 6));
+		let d = `M${x(t.points[0].date).toFixed(1)},${y(vals[0]).toFixed(1)}`;
+		for (let i = 1; i < t.points.length; i++) {
+			const px = x(t.points[i].date).toFixed(1);
+			d += ` H${px} V${y(vals[i]).toFixed(1)}`;
+		}
+		return d + ` H${SPARK_W - 2}`;
+	}
+	function signed(n: number, unit: string): string {
+		const v = Math.round(n * 10) / 10;
+		return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v)}${unit ? ` ${unit}` : ''}`;
 	}
 	/** Dose steps the app made (or you accepted) on your routines in this range, newest first. */
 	const steps = $derived(
@@ -179,6 +262,7 @@
 		return new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 	}
 	function routineName(id: string | null): string | null {
+		if (id === FOCUS_ID) return 'Focus session';
 		return id ? (routines.find((r) => r.id === id)?.name ?? null) : null;
 	}
 	function spotsText(e: PainEntry): string {
@@ -368,9 +452,12 @@
 				<p class="small muted aim">{coverageNote}</p>
 				<ul class="regions">
 					{#each coverage as r (r.id)}
-						<li class:stale={r.daysSince === null || r.daysSince >= 7}>
-							<span>{r.label}</span>
-							<span class="small">{sinceLabel(r.daysSince)}</span>
+						<li>
+							<button class="region" class:stale={r.daysSince === null || r.daysSince >= 7} type="button" onclick={() => openFocus(r)}>
+								<span>{r.label}</span>
+								<span class="small">{sinceLabel(r.daysSince)}</span>
+								<span class="region-go small" aria-hidden="true">Moves ›</span>
+							</button>
 						</li>
 					{/each}
 				</ul>
@@ -391,6 +478,39 @@
 								<span class="small muted">{dayLabel(h.date)} · <a class="link" href={`/routine/${h.id}`}>{h.routine}</a></span>
 								<span class="small">{h.note}</span>
 							</span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		{#if loads.length && show !== 'pain'}
+			<section class="card">
+				<h2>Weights &amp; bands</h2>
+				<p class="small muted aim">The load you used on each move, every session it changed. Set loads in the routine editor.</p>
+				<ul class="loads">
+					{#each loads as h (h.name)}
+						{@const cur = h.steps[h.steps.length - 1]}
+						<li>
+							<span class="body">
+								<strong>{h.name}</strong>
+								{#if h.trend}
+									<span class="small">
+										<span class="load-now">{cur.load}</span>
+										<span class="muted">{` · ${signed(h.trend.change, h.trend.unit)} since ${shortDate(h.steps[0].from)}`}</span>
+									</span>
+								{:else}
+									<span class="small load-steps">
+										{#each h.steps.slice(-4) as st, i (i)}{#if i > 0}<span class="muted">{' → '}</span>{/if}<span class:load-now={st === cur}>{st.load}</span>{/each}
+									</span>
+								{/if}
+								<span class="small muted">{cur.sessions} {cur.sessions === 1 ? 'session' : 'sessions'} at this load since {shortDate(cur.from)}</span>
+							</span>
+							{#if h.trend}
+								<svg class="spark" viewBox="0 0 {SPARK_W} {SPARK_H}" width={SPARK_W} height={SPARK_H} role="img" aria-label="{h.name}: {h.trend.points.map((p) => p.value).join(' → ')} {h.trend.unit}">
+									<path d={loadPath(h.trend)} fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" />
+								</svg>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -420,12 +540,12 @@
 		{#if muscles.length && show !== 'pain'}
 			<section class="card">
 				<h2>Muscles worked</h2>
-				<p class="small muted">{activity.length} {activity.length === 1 ? 'session' : 'sessions'} in this period; how many worked each group.</p>
+				<p class="small muted aim">Time each group spent working across {activity.length} {activity.length === 1 ? 'session' : 'sessions'} in this period (holds and reps, both sides).</p>
 				{#each muscles.slice(0, 12) as m (m.muscle)}
 					<div class="bar">
 						<span class="small bl">{muscleLabels[m.muscle]}</span>
-						<span class="track"><span class="fill" style:width="{(m.count / muscles[0].count) * 100}%"></span></span>
-						<span class="small muted n">{m.count}</span>
+						<span class="track"><span class="fill" style:width="{muscleMax ? (m.seconds / muscleMax) * 100 : 0}%"></span></span>
+						<span class="small muted n" title="{m.count} {m.count === 1 ? 'session' : 'sessions'}">{workLabel(m.seconds)}<span class="times">{` · ${m.count}×`}</span></span>
 					</div>
 				{/each}
 			</section>
@@ -518,6 +638,50 @@
 	<PainEntryEditor entry={editing} onclose={() => (editing = undefined)} />
 {/if}
 
+{#if focus}
+	<Modal title={focus.label} subtitle={`${FOCUS_BLURB[settings.goal ?? 'recovery']} Last worked: ${sinceLabel(focus.daysSince).toLowerCase()}.`} onclose={() => (focus = null)}>
+		{#if focusList.length === 0}
+			<p class="small muted">No library moves fit this area with the kit your routines use.</p>
+		{:else if focusAdding}
+			<p class="section-label">Add these {focusList.length} moves to…</p>
+			{#if routines.length === 0}
+				<p class="small muted">You don't have any routines yet. <a class="link" href="/routines">Make one</a>.</p>
+			{:else}
+				<ul class="pick-routine">
+					{#each routines as r (r.id)}
+						<li>
+							<button class="pick" type="button" onclick={() => addFocusTo(r.id, r.name)}>
+								<strong>{r.name || 'Untitled routine'}</strong>
+								<span class="small muted">{r.stretches.length} {r.stretches.length === 1 ? 'move' : 'moves'}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			<button class="btn ghost small" type="button" onclick={() => (focusAdding = false)}>‹ Back</button>
+		{:else}
+			<ol class="focus-list">
+				{#each focusStretches as st, i (focusList[i].id)}
+					<li>
+						<PhotoThumb photoId={null} iconKey={st.iconKey} name={st.name} size={44} rounded={9} />
+						<span class="body">
+							<strong class="small">{st.name}</strong>
+							<span class="small muted">{stretchDurationLabel(st)}</span>
+						</span>
+					</li>
+				{/each}
+			</ol>
+			<div class="focus-actions">
+				<button class="btn primary" type="button" onclick={playFocus}>▶ Play now · {formatSeconds(focusSeconds)}</button>
+				<div class="focus-row">
+					<button class="btn ghost small" type="button" onclick={shuffleFocus}>↻ Shuffle</button>
+					<button class="btn ghost small" type="button" onclick={() => (focusAdding = true)}>+ Add to a routine</button>
+				</div>
+			</div>
+		{/if}
+	</Modal>
+{/if}
+
 <style>
 	.page { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 	.head h1 { margin: 0; font-size: 1.4rem; }
@@ -552,11 +716,12 @@
 	.trend.better { color: var(--ok); }
 	.trend.worse { color: var(--danger); }
 	.trend.steady { color: var(--muted); }
-	.bar { display: grid; grid-template-columns: 38% 1fr 1.5rem; gap: 0.5rem; align-items: center; margin: 0.3rem 0; }
+	.bar { display: grid; grid-template-columns: 36% 1fr auto; gap: 0.5rem; align-items: center; margin: 0.3rem 0; }
 	.bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.track { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 	.fill { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
-	.n { text-align: right; }
+	.n { text-align: right; white-space: nowrap; min-width: 4.5rem; }
+	.times { opacity: 0.75; }
 	.day { margin: 0.5rem 0 0.35rem; font-size: 0.9rem; color: var(--muted); }
 	.entry {
 		display: flex; gap: 0.75rem; width: 100%; text-align: left; font: inherit; color: var(--text);
@@ -587,11 +752,29 @@
 	.wk-label { font-size: 0.68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 	.week-sum { margin: 0.75rem 0 0.2rem; }
 	.regions { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
-	.regions li {
-		display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.6rem; border-radius: 10px;
+	.region {
+		width: 100%; height: 100%; display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.6rem; border-radius: 10px;
+		text-align: left; font: inherit; color: var(--text); cursor: pointer; min-height: 44px;
+		border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 		background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
 	}
-	.regions li.stale { background: var(--surface-2); color: var(--muted); }
+	.region.stale { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+	.region-go { color: var(--accent); font-weight: 600; margin-top: 0.15rem; }
+	.focus-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+	.focus-list li { display: flex; gap: 0.65rem; align-items: center; }
+	.focus-actions { display: flex; flex-direction: column; gap: 0.5rem; }
+	.focus-row { display: flex; gap: 0.5rem; justify-content: space-between; flex-wrap: wrap; }
+	.pick-routine { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+	.pick {
+		width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+		font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+		border-radius: 12px; padding: 0.6rem 0.75rem; cursor: pointer; min-height: 44px;
+	}
+	.loads { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.7rem; }
+	.loads li { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; }
+	.load-now { font-weight: 700; color: var(--accent); }
+	.load-steps { overflow-wrap: anywhere; }
+	.spark { flex: none; max-width: 40%; height: auto; }
 	.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 	.steps li { display: flex; gap: 0.6rem; align-items: flex-start; }
 	.step-icon {
