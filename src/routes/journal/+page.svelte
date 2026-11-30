@@ -103,7 +103,10 @@
 	const showPainBits = $derived(painFirst || painLog.length > 0);
 	/** Calendar colour: pain when there's pain to show (and pain comes first), else minutes practised. Either can be picked. */
 	const canHeatPain = $derived(inRange.length > 0);
-	const heatPain = $derived(canHeatPain && (heatChoice ?? (painFirst ? 'pain' : 'practice')) === 'pain');
+	// The Everything / Pain / Sessions choice decides the calendar too; only Everything offers its own toggle.
+	const heatPain = $derived(
+		show === 'sessions' ? false : canHeatPain && (show === 'pain' || (heatChoice ?? (painFirst ? 'pain' : 'practice')) === 'pain')
+	);
 
 	/* ------------------------- practice (all goals) ------------------------- */
 	const target = $derived(weeklyTarget(settings.goal));
@@ -385,14 +388,14 @@
 			</section>
 		{/snippet}
 
-		{#if !painFirst}
+		{#if !painFirst && show !== 'pain'}
 			{@render practiceCard()}
 		{/if}
 
 		<section class="card">
 			<div class="spread heat-head">
 				<h2>{heatPain ? 'Pain by day' : 'Days practised'}</h2>
-				{#if canHeatPain && activity.length}
+				{#if show === 'all' && canHeatPain && activity.length}
 					<div class="chips" role="group" aria-label="Colour calendar by">
 						<button type="button" class="chip" class:on={heatPain} aria-pressed={heatPain} onclick={() => (heatChoice = 'pain')}>Pain</button>
 						<button type="button" class="chip" class:on={!heatPain} aria-pressed={!heatPain} onclick={() => (heatChoice = 'practice')}>Practice</button>
@@ -424,7 +427,7 @@
 			{/if}
 		</section>
 
-		{#if hasData}
+		{#if hasData && show !== 'sessions'}
 			<section class="card">
 				<h2>Trend{bucket > 1 ? (bucket === 7 ? ' (weekly peak)' : ' (monthly peak)') : ''}</h2>
 				<svg viewBox="0 0 {W} {H + 14}" class="chart" role="img" aria-label="Pain over time">
@@ -442,11 +445,11 @@
 			</section>
 		{/if}
 
-		{#if painFirst && allActivity.length}
+		{#if painFirst && allActivity.length && show !== 'pain'}
 			{@render practiceCard()}
 		{/if}
 
-		{#if allActivity.length}
+		{#if allActivity.length && show !== 'pain'}
 			<section class="card">
 				<h2>Body balance</h2>
 				<p class="small muted aim">{coverageNote}</p>
@@ -466,7 +469,7 @@
 
 		<ProgressChecks />
 
-		{#if steps.length}
+		{#if steps.length && show !== 'pain'}
 			<section class="card">
 				<h2>Progression</h2>
 				<p class="small muted aim">Each step your routines have taken in this period.</p>
@@ -517,7 +520,7 @@
 			</section>
 		{/if}
 
-		{#if entries.length}
+		{#if entries.length && show !== 'sessions'}
 			<section class="card">
 				<h2>Where it hurts</h2>
 				<BodyMap bind:view={() => view, (v) => ((view = v), (viewTouched = true))} {marks} showToggle />
@@ -551,7 +554,7 @@
 			</section>
 		{/if}
 
-		{#if nerve.length}
+		{#if nerve.length && show !== 'sessions'}
 			<section class="card">
 				<h2>Nerve &amp; night symptoms</h2>
 				<p class="small muted">Days with each, last 4 weeks vs the 4 before. Log them as spot types (pins &amp; needles, numb, weak) or “Woke me in the night”.</p>
@@ -574,7 +577,7 @@
 		{/if}
 
 		{#each [{ title: 'Most common causes', rows: causes }, { title: 'What helped', rows: helped }] as block (block.title)}
-			{#if block.rows.length}
+			{#if block.rows.length && show !== 'sessions'}
 				<section class="card">
 					<h2>{block.title}</h2>
 					{#each block.rows as r (r.value)}
