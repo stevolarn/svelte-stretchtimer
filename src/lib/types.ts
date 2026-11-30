@@ -262,6 +262,7 @@ export interface Settings {
 	breakSeconds: number;
 	testingMode: boolean;
 	playbackSpeed: number;
+	/** after a workout, offer a one-tap backup when the last one is over a week old */
 	autoBackupOnFinish: boolean;
 	/** daily Android reminder via Periodic Background Sync */
 	reminderEnabled: boolean;

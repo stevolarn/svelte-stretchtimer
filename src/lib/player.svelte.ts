@@ -5,7 +5,7 @@ import { beepFinish, beepMetronome, beepRep, beepSideSwitch, beepStart, beepTick
 import { buildTimeline } from './timeline.ts';
 import { creditToday, logSession, recordCompletion } from './stores.svelte.ts';
 import { formatSeconds } from './time.ts';
-import { autoSaveToFileHandle, isFileAutoBackupConnected } from './backup.ts';
+import { maybeRemindBackup } from './backup.ts';
 
 export interface PlayerUiState {
 	status: 'idle' | 'running' | 'paused' | 'finished';
@@ -247,9 +247,8 @@ function finish(settings: Settings, partial = false): void {
 		}
 		if (player.routineId) recordCompletion(player.routineId);
 		creditToday();
-		if (settings.autoBackupOnFinish && isFileAutoBackupConnected()) {
-			void autoSaveToFileHandle().catch(() => {});
-		}
+		// The linked file (if any) was already updated by recordCompletion's save.
+		if (settings.autoBackupOnFinish) maybeRemindBackup();
 	}
 }
 

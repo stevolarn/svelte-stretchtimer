@@ -32,8 +32,12 @@
 	import {
 		connectFileAutoBackup,
 		disconnectFileAutoBackup,
+		resumeFileAutoBackup,
+		fileAutoBackupState,
+		fileAutoBackupReady,
+		linkedFileName,
+		lastBackupAt,
 		hasFileSystemAccessSupport,
-		isFileAutoBackupConnected,
 		shareToCloudOrDrive
 	} from '$lib/backup';
 	import { type AppGoal, type StorageSnapshot, type Theme } from '$lib/types';
@@ -47,7 +51,15 @@
 	import { disableReminder, enableReminder, reminderSupport } from '$lib/reminders';
 
 	let isPersistent = $state(false);
-	let fileBackupActive = $state(false);
+	let fileBackup = $state<'on' | 'paused' | 'off'>('off');
+	let linkedName = $state<string | null>(null);
+	let lastBackup = $state(0);
+
+	function refreshBackupState(): void {
+		fileBackup = fileAutoBackupState();
+		linkedName = linkedFileName();
+		lastBackup = lastBackupAt();
+	}
 	let snapshots = $state<StorageSnapshot[]>([]);
 
 	const currentStreakNum = $derived(currentStreak(streak));
@@ -57,7 +69,9 @@
 
 	onMount(async () => {
 		isPersistent = await checkStoragePersistence();
-		fileBackupActive = isFileAutoBackupConnected();
+		refreshBackupState();
+		await fileAutoBackupReady;
+		refreshBackupState();
 		refreshSnapshots();
 	});
 
@@ -139,18 +153,25 @@
 		if (res.success) {
 			notify(res.method === 'share' ? 'Backup shared.' : 'Backup downloaded.');
 		}
+		refreshBackupState();
 	}
 
 	async function handleToggleFileAutoBackup(): Promise<void> {
-		if (fileBackupActive) {
+		if (fileBackup !== 'off') {
 			disconnectFileAutoBackup();
-			fileBackupActive = false;
 			notify('Backup file unlinked.');
 		} else {
 			const ok = await connectFileAutoBackup();
-			fileBackupActive = ok;
-			notify(ok ? 'Backup file linked — changes now save to it automatically.' : 'Could not link a backup file.');
+			if (ok) notify('Backup file linked — changes now save to it automatically.');
+			else if (fileAutoBackupState() === 'off') notify('Could not link a backup file.');
 		}
+		refreshBackupState();
+	}
+
+	async function handleResumeFileAutoBackup(): Promise<void> {
+		const ok = await resumeFileAutoBackup();
+		notify(ok ? 'Auto-backup resumed.' : 'Could not write to the backup file. Unlink it and link a new one.');
+		refreshBackupState();
 	}
 
 	function handleRestoreSnapshot(snap: StorageSnapshot): void {
@@ -169,17 +190,6 @@
 		}
 	}
 
-	async function downloadBackup(): Promise<void> {
-		const blob = new Blob([await exportBackup()], { type: 'application/json' });
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = `stretch-recovery-backup-${new Date().toISOString().slice(0, 10)}.json`;
-		link.click();
-		URL.revokeObjectURL(url);
-		notify('Backup downloaded.');
-	}
-
 	async function restoreBackup(event: Event): Promise<void> {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -192,8 +202,14 @@
 				result.function && `${result.function} task check-in${result.function === 1 ? '' : 's'}`,
 				result.progress && `${result.progress} progress check result${result.progress === 1 ? '' : 's'}`
 			].filter(Boolean);
-			const tail = extras.length > 1 ? `${extras.slice(0, -1).join(', ')} and ${extras.at(-1)}` : extras[0];
-			notify(`${result.added} routine${result.added === 1 ? '' : 's'}${tail ? `, ${tail}` : ''} restored.`);
+			const parts = [
+				result.added && `${result.added} routine${result.added === 1 ? '' : 's'}`,
+				result.streakDays && `${result.streakDays} streak day${result.streakDays === 1 ? '' : 's'}`,
+				...extras
+			].filter(Boolean);
+			const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+			const already = result.matched ? ` ${result.matched} routine${result.matched === 1 ? ' was' : 's were'} already here.` : '';
+			notify(list ? `Restored ${list}.${already}` : `Nothing new to restore.${already}`);
 			refreshSnapshots();
 		} catch (error) {
 			notify(error instanceof Error ? error.message : 'Could not restore backup.');
@@ -500,7 +516,8 @@
 		<div class="set-row set-stack">
 			<div class="set-text">
 				<span class="set-label">Back up your routines</span>
-				<span class="muted small">Saves routines, photos and streak history to one file — keep it in Drive, iCloud or your files.</span>
+				<span class="muted small">Saves routines, photos, history and your streak to one file — keep it in Drive, iCloud or your files. Restoring adds what’s missing and skips routines already here.</span>
+				<span class="muted small">{lastBackup ? `Last backup ${formatWhen(lastBackup)}` : 'No backup yet on this device'}</span>
 			</div>
 			<div class="set-actions">
 				<button class="btn primary small" onclick={handleCloudShare}>Save backup…</button>
@@ -516,12 +533,21 @@
 				<div class="set-text">
 					<span class="set-label">Linked backup file</span>
 					<span class="muted small">
-						{fileBackupActive ? 'Linked — every change is saved to it' : 'Keep a file on disk always up to date'}
+						{fileBackup === 'on'
+							? `${linkedName ?? 'Linked'} — every change is saved to it`
+							: fileBackup === 'paused'
+								? `${linkedName ?? 'Linked file'} — paused until you allow saving again`
+								: 'Keep a file on disk always up to date'}
 					</span>
 				</div>
-				<button class="btn small" class:danger={fileBackupActive} onclick={handleToggleFileAutoBackup}>
-					{fileBackupActive ? 'Unlink' : 'Link file'}
-				</button>
+				<div class="set-actions">
+					{#if fileBackup === 'paused'}
+						<button class="btn small primary" onclick={handleResumeFileAutoBackup}>Resume</button>
+					{/if}
+					<button class="btn small" class:danger={fileBackup !== 'off'} onclick={handleToggleFileAutoBackup}>
+						{fileBackup !== 'off' ? 'Unlink' : 'Link file'}
+					</button>
+				</div>
 			</div>
 		{/if}
 
@@ -529,8 +555,8 @@
 			<Toggle
 				bind:checked={settings.autoBackupOnFinish}
 				onchange={saveAll}
-				label="Back up after each workout"
-				hint="Updates your linked file or saves a copy when you finish"
+				label="Backup reminder"
+				hint="After a workout, offer a one-tap backup if it’s been over a week"
 			/>
 		</div>
 

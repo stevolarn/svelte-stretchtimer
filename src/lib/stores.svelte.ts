@@ -1198,6 +1198,8 @@ export interface RoutineBackup {
 	progress?: ProgressCheck[];
 	/** absent in backups made before rehab plans, or without one */
 	rehab?: RehabPlan;
+	/** absent in backups made before the streak was included */
+	streak?: StreakState;
 }
 
 /** Serialize routines and their local photos into a portable JSON backup. */
@@ -1220,7 +1222,8 @@ export async function exportBackup(): Promise<string> {
 		sessions: JSON.parse(JSON.stringify(sessions)) as SessionEntry[],
 		function: JSON.parse(JSON.stringify(functionChecks)) as FunctionCheck[],
 		progress: JSON.parse(JSON.stringify(progressChecks)) as ProgressCheck[],
-		...(rehab.plan && { rehab: JSON.parse(JSON.stringify(rehab.plan)) as RehabPlan })
+		...(rehab.plan && { rehab: JSON.parse(JSON.stringify(rehab.plan)) as RehabPlan }),
+		streak: { completedDates: [...streak.completedDates], fixersUsed: streak.fixersUsed }
 	};
 	return JSON.stringify(backup, null, 2);
 }
@@ -1229,15 +1232,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
 }
 
-/** Add routines from a backup, generating fresh ids so restore is always additive. */
-/** A backed-up schedule, if it looks valid. */
+/** A backed-up schedule, if it looks valid (keeping when it started, so missed days aren't reset). */
 function importSchedule(value: unknown): Routine['schedule'] {
 	if (!isRecord(value) || !Array.isArray(value.days) || !Array.isArray(value.times)) return undefined;
 	const days = [...new Set(value.days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
 	const times = [
 		...new Set(value.times.filter((t): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)))
 	].sort();
-	return days.length ? { days, times, since: todayKey() } : undefined;
+	return days.length ? { days, times, since: validDay(value.since) ? value.since : todayKey() } : undefined;
 }
 
 /** A backed-up schedule or weekly goal; old 'N× a day' goals become an every-day schedule. */
@@ -1248,7 +1250,7 @@ function importGoal(candidate: Record<string, unknown>): Pick<Routine, 'schedule
 	if (!isRecord(f) || typeof f.times !== 'number') return {};
 	const times = Math.max(1, Math.round(f.times));
 	if (f.per === 'day') return { schedule: { days: [0, 1, 2, 3, 4, 5, 6], times: spreadTimes(times), since: todayKey() } };
-	if (f.per === 'week') return { frequency: { per: 'week', times: Math.min(7, times), since: todayKey() } };
+	if (f.per === 'week') return { frequency: { per: 'week', times: Math.min(7, times), since: validDay(f.since) ? f.since : todayKey() } };
 	return {};
 }
 
@@ -1470,23 +1472,95 @@ function importHistory(candidate: Record<string, unknown>): Pick<Routine, 'histo
 	return kept.length ? { ...answered, history: kept.slice(-10) } : answered;
 }
 
-export async function importBackup(
-	raw: string
-): Promise<{ added: number; skipped: number; pain: number; morning: number; function: number; progress: number }> {
+/**
+ * Name plus each move's name, sides and dose in order: how a routine is recognised when its id changed
+ * (older restores gave fresh ids). A copy with different doses doesn't match, so it's added rather than lost.
+ */
+function routineFingerprint(name: string, stretches: unknown[]): string {
+	const moves = stretches.flatMap((s) =>
+		isRecord(s) && typeof s.name === 'string'
+			? [[s.name.trim().toLowerCase(), s.sides === 'two' ? 2 : 1, typeof s.durationSeconds === 'number' ? s.durationSeconds : 30, typeof s.reps === 'number' ? s.reps : ''].join('|')]
+			: []
+	);
+	return [name.trim().toLowerCase(), ...moves].join('\u0000');
+}
+
+/** Valid play dates from the last four weeks, as recordCompletion keeps them. */
+function importCompletions(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	const cutoff = addDays(todayKey(), -27);
+	return value.filter((d): d is string => validDay(d) && d >= cutoff).sort();
+}
+
+/** Per day, keep whichever side logged more plays, so restoring twice doesn't double-count. */
+function mergeCompletions(local: string[], backup: string[]): string[] {
+	const count = (list: string[]) => list.reduce((m, d) => m.set(d, (m.get(d) ?? 0) + 1), new Map<string, number>());
+	const a = count(local);
+	const b = count(backup);
+	const out: string[] = [];
+	for (const d of new Set([...a.keys(), ...b.keys()])) for (let i = 0; i < Math.max(a.get(d) ?? 0, b.get(d) ?? 0); i++) out.push(d);
+	return out.sort();
+}
+
+/** Add backed-up streak days to this device's. Returns how many days were new. */
+function importStreak(value: unknown): number {
+	if (!isRecord(value) || !Array.isArray(value.completedDates)) return 0;
+	const have = new Set(streak.completedDates);
+	const fresh = [...new Set(value.completedDates.filter((d): d is string => validDay(d) && !have.has(d)))];
+	if (fresh.length) streak.completedDates = [...streak.completedDates, ...fresh].sort();
+	if (typeof value.fixersUsed === 'number' && Number.isInteger(value.fixersUsed) && value.fixersUsed > streak.fixersUsed) {
+		streak.fixersUsed = Math.min(value.fixersUsed, 1000);
+	}
+	return fresh.length;
+}
+
+export async function importBackup(raw: string): Promise<{
+	added: number;
+	/** routines already on this device (same id, or same name and moves); left as they are */
+	matched: number;
+	skipped: number;
+	streakDays: number;
+	pain: number;
+	morning: number;
+	function: number;
+	progress: number;
+}> {
 	const parsed: unknown = JSON.parse(raw);
 	const source = Array.isArray(parsed) ? { routines: parsed, photos: {} } : parsed;
 	if (!isRecord(source) || !Array.isArray(source.routines)) throw new Error('This file is not a valid Stretch & Recovery backup.');
 
 	const photos = isRecord(source.photos) ? source.photos : {};
 	let added = 0;
+	let matched = 0;
 	let skipped = 0;
-	/** backed-up routine id -> its restored copy, so pain scores follow */
+	/** backed-up routine id -> the routine it now is here (restored copy or existing match), so history follows */
 	const idMap = new Map<string, string>();
+	/** existing routines already paired with a backed-up one, so two can't claim the same */
+	const claimed = new Set<string>();
+	const existingPrints = new Map<string, Routine[]>();
+	for (const r of persistedRoutines()) {
+		const key = routineFingerprint(r.name, r.stretches);
+		existingPrints.set(key, [...(existingPrints.get(key) ?? []), r]);
+	}
 	for (const candidate of source.routines) {
 		if (!isRecord(candidate) || typeof candidate.name !== 'string' || !Array.isArray(candidate.stretches)) {
 			skipped += 1;
 			continue;
 		}
+		const byId = typeof candidate.id === 'string' ? persistedRoutines().find((r) => r.id === candidate.id && !claimed.has(r.id)) : undefined;
+		const existing =
+			byId ??
+			existingPrints.get(routineFingerprint(candidate.name.trim() || 'Imported routine', candidate.stretches))?.find((r) => !claimed.has(r.id));
+		if (existing) {
+			// Already here: keep this device's version (it may have been edited since) but take any plays it lacks.
+			claimed.add(existing.id);
+			const plays = importCompletions(candidate.completions);
+			if (plays.length) existing.completions = mergeCompletions(importCompletions(existing.completions), plays);
+			if (typeof candidate.id === 'string') idMap.set(candidate.id, existing.id);
+			matched += 1;
+			continue;
+		}
+		const completions = importCompletions(candidate.completions);
 		const routine: Routine = {
 			id: uid(),
 			name: candidate.name.trim() || 'Imported routine',
@@ -1497,6 +1571,7 @@ export async function importBackup(
 			fallback: candidate.fallback === 'gentle' ? 'gentle' : undefined,
 			...importGoal(candidate),
 			...importHistory(candidate),
+			...(completions.length && { completions }),
 			stretches: []
 		};
 
@@ -1532,20 +1607,20 @@ export async function importBackup(
 			continue;
 		}
 		routines.push(routine);
+		claimed.add(routine.id);
 		if (typeof candidate.id === 'string') idMap.set(candidate.id, routine.id);
 		added += 1;
 	}
-	saveRoutines(persistedRoutines());
+	const streakDays = importStreak(source.streak);
 	importSessions(source.sessions, idMap);
 	importRehab(source.rehab, idMap);
-	return {
-		added,
-		skipped,
-		pain: importPain(source.pain, idMap),
-		morning: importMorning(source.morning),
-		function: importFunction(source.function),
-		progress: importProgress(source.progress)
-	};
+	const pain = importPain(source.pain, idMap);
+	const morning = importMorning(source.morning);
+	const fn = importFunction(source.function);
+	const progress = importProgress(source.progress);
+	// Last, so the snapshot and linked file include everything restored above.
+	saveAll();
+	return { added, matched, skipped, streakDays, pain, morning, function: fn, progress };
 }
 
 /* --------------------------- Progress checks ---------------------------- */
