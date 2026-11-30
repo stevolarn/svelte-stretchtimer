@@ -175,6 +175,19 @@ export interface FunctionCheck {
 	flag?: boolean;
 }
 
+/** A user-defined measure (e.g. sit and reach) logged over time, one entry per day. */
+export interface ProgressCheck {
+	id: string;
+	name: string;
+	unit: string;
+	better: 'higher' | 'lower';
+	/** 'YYYY-MM-DD' */
+	created: string;
+	archived?: boolean;
+	/** oldest first */
+	entries: { date: string; at: number; value: number }[];
+}
+
 /** Next-morning check after a session (pain-monitoring model): how it compares with before. */
 export interface MorningCheck {
 	/** 'YYYY-MM-DD' of the morning */

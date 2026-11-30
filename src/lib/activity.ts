@@ -1,5 +1,6 @@
 /** Practice history for the journal: logged sessions, plus older plays known only from routine completions. */
-import type { Routine, SessionEntry } from './types.ts';
+import type { AppGoal, Routine, SessionEntry } from './types.ts';
+import { addDays } from './time.ts';
 import { isMuscle, muscleList, routineMuscles, type Muscle } from './muscles.ts';
 
 export interface ActivityItem {
@@ -84,4 +85,78 @@ export function muscleTotals(items: ActivityItem[]): { muscle: Muscle; count: nu
 	return [...counts]
 		.map(([muscle, count]) => ({ muscle, count }))
 		.sort((a, b) => b.count - a.count || muscleList.indexOf(a.muscle) - muscleList.indexOf(b.muscle));
+}
+
+/* ----------------------------- practice summary ----------------------------- */
+
+export interface PracticeWeek {
+	/** Monday, 'YYYY-MM-DD' */
+	start: string;
+	/** distinct days with at least one play */
+	days: number;
+	sessions: number;
+	/** seconds played, from logged sessions only (older plays have no length) */
+	seconds: number;
+}
+
+function mondayOf(key: string): string {
+	const [y, m, d] = key.split('-').map(Number);
+	const dow = new Date(y, m - 1, d).getDay();
+	return addDays(key, -((dow + 6) % 7));
+}
+
+/** The last `weeks` Monday-aligned weeks ending with the week of `today`, oldest first. */
+export function practiceWeeks(items: ActivityItem[], today: string, weeks = 8): PracticeWeek[] {
+	const first = addDays(mondayOf(today), -7 * (weeks - 1));
+	const out: PracticeWeek[] = Array.from({ length: weeks }, (_, i) => ({ start: addDays(first, 7 * i), days: 0, sessions: 0, seconds: 0 }));
+	const daySets = out.map(() => new Set<string>());
+	for (const it of items) {
+		if (it.date < first || it.date > today) continue;
+		const i = out.findIndex((w) => w.start === mondayOf(it.date));
+		if (i < 0) continue;
+		out[i].sessions++;
+		out[i].seconds += it.seconds ?? 0;
+		daySets[i].add(it.date);
+	}
+	out.forEach((w, i) => (w.days = daySets[i].size));
+	return out;
+}
+
+/** Days a week to aim for, per goal, from the Learn plans. */
+export function weeklyTarget(goal: AppGoal | undefined): { days: number; label: string } {
+	switch (goal) {
+		case 'strength':
+			return { days: 2, label: 'Aim: strength work on at least 2 days a week' };
+		case 'flexibility':
+			return { days: 5, label: 'Aim: stretch on at least 5 days a week' };
+		case 'prevention':
+			return { days: 5, label: 'Aim: a few minutes on most weekdays' };
+		default:
+			return { days: 5, label: 'Aim: a little on most days' };
+	}
+}
+
+export const BODY_REGIONS: { id: string; label: string; muscles: Muscle[] }[] = [
+	{ id: 'neck-shoulders', label: 'Neck & shoulders', muscles: ['neck', 'upper-traps', 'front-shoulders', 'rear-shoulders', 'rotator-cuff'] },
+	{ id: 'chest-back', label: 'Chest & back', muscles: ['chest', 'upper-back', 'lats', 'lower-back'] },
+	{ id: 'arms', label: 'Arms & hands', muscles: ['biceps', 'triceps', 'forearms', 'hands'] },
+	{ id: 'core', label: 'Core', muscles: ['abs', 'obliques'] },
+	{ id: 'hips', label: 'Hips & glutes', muscles: ['hip-flexors', 'glutes', 'outer-hips', 'adductors'] },
+	{ id: 'legs', label: 'Legs', muscles: ['hamstrings', 'quads', 'calves', 'shins-feet'] }
+];
+
+/** For each body region: days since it was last worked (null = never in `items`). */
+export function regionCoverage(items: ActivityItem[], today: string): { id: string; label: string; daysSince: number | null }[] {
+	const dayMs = 86_400_000;
+	const toDay = (key: string) => {
+		const [y, m, d] = key.split('-').map(Number);
+		return Math.round(Date.UTC(y, m - 1, d) / dayMs);
+	};
+	return BODY_REGIONS.map((r) => {
+		let last: string | undefined;
+		for (const it of items) {
+			if (it.date <= today && (!last || it.date > last) && it.muscles.some((m) => r.muscles.includes(m))) last = it.date;
+		}
+		return { id: r.id, label: r.label, daysSince: last ? toDay(today) - toDay(last) : null };
+	});
 }

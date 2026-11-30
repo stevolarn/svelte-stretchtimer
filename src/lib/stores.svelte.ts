@@ -1,9 +1,11 @@
-import type { AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
+import type { ProgressCheck, AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
 import { showToast } from './toast.svelte.ts';
 import {
 	deletePhotoData,
 	getPhotoData,
 	loadFunctionChecks,
+	loadProgressChecks,
+	saveProgressChecks,
 	loadMorningChecks,
 	loadPain,
 	loadSessions,
@@ -40,6 +42,7 @@ export const painLog = $state<PainEntry[]>(loadPain());
 export const sessions = $state<SessionEntry[]>(loadSessions());
 export const morningChecks = $state<MorningCheck[]>(loadMorningChecks());
 export const functionChecks = $state<FunctionCheck[]>(loadFunctionChecks());
+export const progressChecks = $state<ProgressCheck[]>(loadProgressChecks());
 
 /**
  * Older data kept 'N× a day' goals and a one-routine-per-weekday plan; both
@@ -1095,6 +1098,8 @@ export interface RoutineBackup {
 	sessions?: SessionEntry[];
 	/** absent in backups made before function check-ins existed */
 	function?: FunctionCheck[];
+	/** absent in backups made before progress checks existed */
+	progress?: ProgressCheck[];
 }
 
 /** Serialize routines and their local photos into a portable JSON backup. */
@@ -1115,7 +1120,8 @@ export async function exportBackup(): Promise<string> {
 		pain: JSON.parse(JSON.stringify(painLog)) as PainEntry[],
 		morning: JSON.parse(JSON.stringify(morningChecks)) as MorningCheck[],
 		sessions: JSON.parse(JSON.stringify(sessions)) as SessionEntry[],
-		function: JSON.parse(JSON.stringify(functionChecks)) as FunctionCheck[]
+		function: JSON.parse(JSON.stringify(functionChecks)) as FunctionCheck[],
+		progress: JSON.parse(JSON.stringify(progressChecks)) as ProgressCheck[]
 	};
 	return JSON.stringify(backup, null, 2);
 }
@@ -1283,6 +1289,54 @@ function importFunction(value: unknown): number {
 	return added;
 }
 
+/** Merge backed-up progress checks: unknown ids are added; known ids gain any days they lack. */
+function importProgress(value: unknown): number {
+	if (!Array.isArray(value)) return 0;
+	let added = 0;
+	let changed = false;
+	for (const c of value) {
+		if (!isRecord(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !c.name.trim() || !Array.isArray(c.entries)) continue;
+		const entries: ProgressCheck['entries'] = [];
+		const seen = new Set<string>();
+		for (const e of c.entries) {
+			if (!isRecord(e) || !validDay(e.date) || seen.has(e.date) || typeof e.value !== 'number' || !Number.isFinite(e.value)) continue;
+			seen.add(e.date);
+			entries.push({ date: e.date, at: typeof e.at === 'number' ? e.at : Date.now(), value: e.value });
+		}
+		const unit = typeof c.unit === 'string' ? c.unit.trim().slice(0, 20) : '';
+		const better = c.better === 'lower' ? 'lower' : 'higher';
+		const name = c.name.trim().slice(0, 60);
+		// Same id, else the same test added separately on another device.
+		const existing =
+			progressChecks.find((p) => p.id === c.id) ??
+			progressChecks.find((p) => p.name.toLowerCase() === name.toLowerCase() && p.unit === unit && p.better === better);
+		if (existing) {
+			const have = new Set(existing.entries.map((e) => e.date));
+			const fresh = entries.filter((e) => !have.has(e.date));
+			if (fresh.length === 0) continue;
+			existing.entries.push(...fresh);
+			existing.entries.sort((a, b) => a.date.localeCompare(b.date));
+			added += fresh.length;
+			changed = true;
+		} else {
+			entries.sort((a, b) => a.date.localeCompare(b.date));
+			progressChecks.push({
+				id: c.id,
+				name,
+				unit,
+				better,
+				created: validDay(c.created) ? c.created : todayKey(),
+				...(c.archived === true && { archived: true }),
+				entries
+			});
+			added += entries.length;
+			changed = true;
+		}
+	}
+	if (changed) saveProgressChecks(progressChecks);
+	return added;
+}
+
 /** Keep the well-formed dose-history entries (last ten) and prompt answers from a backup. */
 function importHistory(candidate: Record<string, unknown>): Pick<Routine, 'history' | 'easeAnswered' | 'progressAnswered'> {
 	// Without these, a restore would bring back an ease-off or progress prompt that was already answered.
@@ -1303,7 +1357,7 @@ function importHistory(candidate: Record<string, unknown>): Pick<Routine, 'histo
 
 export async function importBackup(
 	raw: string
-): Promise<{ added: number; skipped: number; pain: number; morning: number; function: number }> {
+): Promise<{ added: number; skipped: number; pain: number; morning: number; function: number; progress: number }> {
 	const parsed: unknown = JSON.parse(raw);
 	const source = Array.isArray(parsed) ? { routines: parsed, photos: {} } : parsed;
 	if (!isRecord(source) || !Array.isArray(source.routines)) throw new Error('This file is not a valid Stretch & Recovery backup.');
@@ -1372,8 +1426,64 @@ export async function importBackup(
 		skipped,
 		pain: importPain(source.pain, idMap),
 		morning: importMorning(source.morning),
-		function: importFunction(source.function)
+		function: importFunction(source.function),
+		progress: importProgress(source.progress)
 	};
+}
+
+/* --------------------------- Progress checks ---------------------------- */
+
+export function addProgressCheck(name: string, unit: string, better: 'higher' | 'lower'): ProgressCheck {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error('A progress check needs a name.');
+	const check: ProgressCheck = { id: uid(), name: trimmed, unit: unit.trim(), better, created: todayKey(), entries: [] };
+	progressChecks.push(check);
+	saveProgressChecks(progressChecks);
+	return progressChecks[progressChecks.length - 1];
+}
+
+/** One entry per day: logging again the same day replaces it. */
+export function logProgress(id: string, value: number, date: string = todayKey()): void {
+	const check = progressChecks.find((c) => c.id === id);
+	if (!check || !Number.isFinite(value)) return;
+	const today = todayKey();
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) date = today;
+	const kept = check.entries.filter((e) => e.date !== date);
+	kept.push({ date, at: Date.now(), value });
+	kept.sort((a, b) => a.date.localeCompare(b.date));
+	check.entries = kept;
+	saveProgressChecks(progressChecks);
+}
+
+export function deleteProgressEntry(id: string, date: string): void {
+	const check = progressChecks.find((c) => c.id === id);
+	if (!check) return;
+	check.entries = check.entries.filter((e) => e.date !== date);
+	saveProgressChecks(progressChecks);
+}
+
+export function renameProgressCheck(id: string, name: string, unit: string): void {
+	const check = progressChecks.find((c) => c.id === id);
+	const trimmed = name.trim();
+	if (!check || !trimmed) return;
+	check.name = trimmed;
+	check.unit = unit.trim();
+	saveProgressChecks(progressChecks);
+}
+
+export function archiveProgressCheck(id: string, archived: boolean): void {
+	const check = progressChecks.find((c) => c.id === id);
+	if (!check) return;
+	if (archived) check.archived = true;
+	else delete check.archived;
+	saveProgressChecks(progressChecks);
+}
+
+export function deleteProgressCheck(id: string): void {
+	const i = progressChecks.findIndex((c) => c.id === id);
+	if (i < 0) return;
+	progressChecks.splice(i, 1);
+	saveProgressChecks(progressChecks);
 }
 
 /* ----------------------------- Streak actions ----------------------------- */

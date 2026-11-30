@@ -1,4 +1,4 @@
-import type { FunctionCheck, MorningCheck, PainEntry, SessionEntry, Routine, Settings, StreakState, StorageSnapshot } from './types.ts';
+import type { ProgressCheck, FunctionCheck, MorningCheck, PainEntry, SessionEntry, Routine, Settings, StreakState, StorageSnapshot } from './types.ts';
 
 const ROUTINES_KEY = 'stretchTimer.routines';
 const SETTINGS_KEY = 'stretchTimer.settings';
@@ -8,6 +8,7 @@ const PAIN_KEY = 'stretchTimer.pain';
 const SESSIONS_KEY = 'stretchTimer.sessions';
 const MORNING_KEY = 'stretchTimer.morning';
 const FUNCTION_KEY = 'stretchTimer.function';
+const PROGRESS_KEY = 'stretchTimer.progressChecks';
 const PHOTO_DB = 'stretch-timer';
 const PHOTO_STORE = 'photos';
 
@@ -96,6 +97,31 @@ export function loadFunctionChecks(): FunctionCheck[] {
 }
 export function saveFunctionChecks(checks: FunctionCheck[]): void {
 	saveJSON(FUNCTION_KEY, checks);
+}
+
+export function loadProgressChecks(): ProgressCheck[] {
+	const raw = loadJSON<unknown>(PROGRESS_KEY, []);
+	if (!Array.isArray(raw)) return [];
+	const out: ProgressCheck[] = [];
+	for (const c of raw) {
+		if (!c || typeof c !== 'object' || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.entries)) continue;
+		out.push({
+			id: c.id,
+			name: c.name,
+			unit: typeof c.unit === 'string' ? c.unit : '',
+			better: c.better === 'lower' ? 'lower' : 'higher',
+			created: typeof c.created === 'string' ? c.created : '',
+			...(c.archived === true && { archived: true }),
+			entries: c.entries.filter(
+				(e: unknown): e is ProgressCheck['entries'][number] =>
+					!!e && typeof (e as { date?: unknown }).date === 'string' && Number.isFinite((e as { value?: unknown }).value)
+			)
+		});
+	}
+	return out;
+}
+export function saveProgressChecks(checks: ProgressCheck[]): void {
+	saveJSON(PROGRESS_KEY, checks);
 }
 
 export function loadStreak(): StreakState {

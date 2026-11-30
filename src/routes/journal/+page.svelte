@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { painLog, routines, sessions } from '$lib/stores.svelte';
+	import { painLog, routines, sessions, settings } from '$lib/stores.svelte';
 	import { todayKey, addDays } from '$lib/time';
 	import {
 		rangeStart,
@@ -19,15 +19,20 @@
 	import Segmented from '$lib/components/Segmented.svelte';
 	import PainEntryEditor from '$lib/components/PainEntryEditor.svelte';
 	import { nerveSummary, nerveRising } from '$lib/insights';
-	import { activityItems, muscleTotals, type ActivityItem } from '$lib/activity';
+	import { activityItems, muscleTotals, practiceWeeks, regionCoverage, weeklyTarget, type ActivityItem } from '$lib/activity';
 	import { muscleLabels } from '$lib/muscles';
 	import { formatDuration } from '$lib/sessions';
 	import MuscleChips from '$lib/components/MuscleChips.svelte';
+	import ProgressChecks from '$lib/components/ProgressChecks.svelte';
 	import type { PainEntry } from '$lib/types';
+
+	/** Recovery (or anyone tracking pain) gets the pain-first journal; other goals lead with practice. */
+	const painFirst = !settings.goal || settings.goal === 'recovery' || settings.painTracking === true;
+	const goalName = { recovery: 'recovery', prevention: 'prevention', flexibility: 'flexibility', strength: 'strength' }[settings.goal ?? 'recovery'];
 
 	let editing = $state<PainEntry | null | undefined>(undefined);
 	let range = $state<JournalRange>('30d');
-	let show = $state<'all' | 'pain' | 'sessions'>('all');
+	let show = $state<'all' | 'pain' | 'sessions'>(painFirst ? 'all' : 'sessions');
 	let areaChoice = $state<AreaFilter>('all');
 	let dayFilter = $state<string | null>(null);
 	let shown = $state(20);
@@ -83,6 +88,54 @@
 		view = back > front ? 'back' : 'front';
 	});
 	const nerve = $derived(nerveSummary(painLog));
+	/** Pain-only controls are hidden for other goals until there is some pain logged. */
+	const showPainBits = $derived(painFirst || painLog.length > 0);
+
+	/* ------------------------- practice (all goals) ------------------------- */
+	const target = weeklyTarget(settings.goal);
+	const weeks = $derived(practiceWeeks(allActivity, today, 8));
+	const thisWeek = $derived(weeks[weeks.length - 1]);
+	const metRecent = $derived(weeks.slice(-5, -1).filter((w) => w.days >= target.days).length);
+	const weekMax = $derived(Math.max(7, ...weeks.map((w) => w.days)));
+	const coverage = $derived(regionCoverage(allActivity, today));
+	const coverageNote = $derived(
+		settings.goal === 'strength'
+			? 'Train each area 2 to 3 times a week. Areas left for a week or more are worth adding back.'
+			: settings.goal === 'flexibility'
+				? 'Regular stretching keeps gains. Areas left for a week or more start to tighten up again.'
+				: 'A balanced routine works the whole body over a week.'
+	);
+	function sinceLabel(d: number | null): string {
+		if (d === null) return 'Not yet';
+		if (d === 0) return 'Today';
+		if (d === 1) return 'Yesterday';
+		return `${d} days ago`;
+	}
+	function shortDate(key: string): string {
+		return parseKey(key).toLocaleDateString(undefined, { day: 'numeric', month: 'numeric' });
+	}
+	function minutesLabel(sec: number): string {
+		return sec >= 3600 ? `${(sec / 3600).toFixed(1)} h` : `${Math.round(sec / 60)} min`;
+	}
+	/** Dose steps the app made (or you accepted) on your routines in this range, newest first. */
+	const steps = $derived(
+		routines
+			.flatMap((r) => (r.history ?? []).map((h) => ({ ...h, routine: r.name || 'Routine', id: r.id })))
+			.filter((h) => h.date >= from && h.date <= today)
+			.sort((a, b) => b.date.localeCompare(a.date))
+	);
+	/** Minutes practised per day, for colouring the calendar when it isn't about pain. */
+	const minutesByDay = $derived.by(() => {
+		const m = new Map<string, number>();
+		for (const a of activity) m.set(a.date, (m.get(a.date) ?? 0) + (a.seconds ?? 300));
+		return m;
+	});
+	function practiceColor(key: string): string {
+		const sec = minutesByDay.get(key);
+		if (!sec) return 'var(--surface-2)';
+		const pct = Math.min(85, 30 + Math.round(sec / 60) * 6);
+		return `color-mix(in srgb, var(--accent) ${pct}%, var(--surface-2))`;
+	}
 	const causes = $derived(topTags(entries, 'causes', 6));
 	const helped = $derived(topTags(entries, 'helped', 6));
 
@@ -165,15 +218,25 @@
 <div class="page">
 	<header class="spread head">
 		<h1>Journal</h1>
-		<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
+		{#if painFirst}
+			<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
+		{:else}
+			<button class="btn ghost small" type="button" onclick={() => (editing = null)}>+ Log pain</button>
+		{/if}
 	</header>
 	<a class="small link" href="/stats">Streak &amp; stats ›</a>
 
 	{#if painLog.length === 0 && allActivity.length === 0}
 		<div class="card empty">
-			<p>Log how sore you are, where it hurts, what caused it and what helped. Over time the journal shows patterns and whether things are getting better.</p>
-			<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
+			{#if painFirst}
+				<p>Log how sore you are, where it hurts, what caused it and what helped. Over time the journal shows patterns and whether things are getting better.</p>
+				<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
+			{:else}
+				<p>Your sessions land here automatically: how often you practise against your {goalName} plan, which areas you’ve worked, and each step up your routines take.</p>
+				<a class="btn primary" href="/routines">Play a routine</a>
+			{/if}
 		</div>
+		{#if !painFirst}<ProgressChecks />{/if}
 	{:else}
 		<Segmented
 			bind:value={range as string}
@@ -185,6 +248,7 @@
 			}}
 		/>
 
+		{#if showPainBits}
 		<Segmented
 			bind:value={show as string}
 			options={[
@@ -196,14 +260,47 @@
 			onchange={() => (shown = 20)}
 		/>
 
-		<div class="chips" role="group" aria-label="Area">
-			<button type="button" class="chip" class:on={area === 'all'} onclick={() => (areaChoice = 'all')}>All</button>
-			{#each presentAreas as a (a.id)}
-				<button type="button" class="chip" class:on={area === a.id} onclick={() => (areaChoice = a.id)}>{a.label}</button>
-			{/each}
-		</div>
+		{#if presentAreas.length}
+			<div class="chips" role="group" aria-label="Area">
+				<button type="button" class="chip" class:on={area === 'all'} onclick={() => (areaChoice = 'all')}>All</button>
+				{#each presentAreas as a (a.id)}
+					<button type="button" class="chip" class:on={area === a.id} onclick={() => (areaChoice = a.id)}>{a.label}</button>
+				{/each}
+			</div>
+		{/if}
+		{/if}
+
+		{#snippet practiceCard()}
+			<section class="card">
+				<h2>Practice</h2>
+				<p class="small muted aim">{target.label}.</p>
+				<div class="weeks" role="img" aria-label="Days practised per week, last 8 weeks">
+					{#each weeks as w, i (w.start)}
+						<div class="wk">
+							<span class="wk-n small" class:met={w.days >= target.days}>{w.days || ''}</span>
+							<span class="wk-track">
+								<span class="wk-target" style:bottom="{(target.days / weekMax) * 100}%"></span>
+								<span class="wk-fill" class:met={w.days >= target.days} style:height="{(w.days / weekMax) * 100}%"></span>
+							</span>
+							<span class="wk-label small muted">{i === weeks.length - 1 ? 'Now' : shortDate(w.start)}</span>
+						</div>
+					{/each}
+				</div>
+				<p class="small week-sum">
+					<strong>This week:</strong>
+					{thisWeek.days} of {target.days} days · {thisWeek.sessions} {thisWeek.sessions === 1 ? 'session' : 'sessions'}{thisWeek.seconds ? ` · ${minutesLabel(thisWeek.seconds)}` : ''}
+				</p>
+				<p class="small muted">On target {metRecent} of the last 4 weeks. Steady weeks matter more than big ones.</p>
+				<a class="small link" href={`/learn#plan-${settings.goal ?? 'recovery'}`}>Your plan ›</a>
+			</section>
+		{/snippet}
+
+		{#if !painFirst}
+			{@render practiceCard()}
+		{/if}
 
 		<section class="card">
+			{#if !showPainBits}<h2>Days practised</h2>{/if}
 			<div class="heat" bind:this={heatEl}>
 				<div class="grid">
 					{#each cells as c, i (i)}
@@ -213,8 +310,9 @@
 								class="cell"
 								class:sel={dayFilter === c.key}
 								class:did={practisedDays.has(c.key)}
-								style:background={c.max === null ? 'var(--surface-2)' : painColor(c.max)}
-								aria-label="{dayLabel(c.key)}: {c.max === null ? 'no pain logged' : `pain ${c.max}`}{practisedDays.has(c.key) ? ', practised' : ''}"
+								class:practice={!showPainBits}
+								style:background={showPainBits ? (c.max === null ? 'var(--surface-2)' : painColor(c.max)) : practiceColor(c.key)}
+								aria-label="{dayLabel(c.key)}: {showPainBits ? (c.max === null ? 'no pain logged' : `pain ${c.max}`) : ''}{practisedDays.has(c.key) ? (showPainBits ? ', practised' : 'practised') : showPainBits ? '' : 'rest day'}"
 								onclick={() => pickDay(c.key, c.max)}
 							></button>
 						{:else}
@@ -243,6 +341,45 @@
 					<text x={PAD_L} y={H + 10} font-size="9" fill="var(--muted)">{dayLabel(points[0].key)}</text>
 					<text x={W - PAD_R} y={H + 10} font-size="9" fill="var(--muted)" text-anchor="end">{dayLabel(points[points.length - 1].key)}</text>
 				</svg>
+			</section>
+		{/if}
+
+		{#if painFirst && allActivity.length}
+			{@render practiceCard()}
+		{/if}
+
+		{#if !painFirst && allActivity.length}
+			<section class="card">
+				<h2>Body balance</h2>
+				<p class="small muted aim">{coverageNote}</p>
+				<ul class="regions">
+					{#each coverage as r (r.id)}
+						<li class:stale={r.daysSince === null || r.daysSince >= 7}>
+							<span>{r.label}</span>
+							<span class="small">{sinceLabel(r.daysSince)}</span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<ProgressChecks />
+
+		{#if steps.length}
+			<section class="card">
+				<h2>Progression</h2>
+				<p class="small muted aim">Each step your routines have taken in this period.</p>
+				<ul class="steps">
+					{#each steps.slice(0, 12) as h, i (i)}
+						<li>
+							<span class="step-icon {h.kind}" aria-hidden="true">{h.kind === 'ease' ? '↓' : h.kind === 'set' ? '+' : '↑'}</span>
+							<span class="body">
+								<span class="small muted">{dayLabel(h.date)} · <a class="link" href={`/routine/${h.id}`}>{h.routine}</a></span>
+								<span class="small">{h.note}</span>
+							</span>
+						</li>
+					{/each}
+				</ul>
 			</section>
 		{/if}
 
@@ -421,4 +558,29 @@
 	.est { font-style: italic; }
 	.cell.did { box-shadow: inset 0 0 0 2px var(--accent); }
 	.note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.cell.practice.did { box-shadow: none; }
+	.aim { margin: -0.25rem 0 0.6rem; }
+	.weeks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.35rem; align-items: end; }
+	.wk { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; min-width: 0; }
+	.wk-n { color: var(--muted); min-height: 1.1em; }
+	.wk-n.met { color: var(--accent); font-weight: 700; }
+	.wk-track { position: relative; width: 100%; max-width: 26px; height: 70px; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
+	.wk-fill { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); }
+	.wk-fill.met { background: var(--accent); }
+	.wk-target { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--muted); z-index: 1; }
+	.wk-label { font-size: 0.68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+	.week-sum { margin: 0.75rem 0 0.2rem; }
+	.regions { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+	.regions li {
+		display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.6rem; border-radius: 10px;
+		background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+	}
+	.regions li.stale { background: var(--surface-2); color: var(--muted); }
+	.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+	.steps li { display: flex; gap: 0.6rem; align-items: flex-start; }
+	.step-icon {
+		flex: none; width: 1.6rem; height: 1.6rem; border-radius: 6px; display: grid; place-items: center; font-weight: 700;
+		background: color-mix(in srgb, var(--ok) 20%, var(--surface-2)); color: var(--ok);
+	}
+	.step-icon.ease { background: var(--surface-2); color: var(--muted); }
 </style>

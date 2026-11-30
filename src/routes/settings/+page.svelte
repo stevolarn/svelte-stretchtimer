@@ -189,7 +189,8 @@
 			const extras = [
 				result.pain && `${result.pain} pain score${result.pain === 1 ? '' : 's'}`,
 				result.morning && `${result.morning} morning check${result.morning === 1 ? '' : 's'}`,
-				result.function && `${result.function} task check-in${result.function === 1 ? '' : 's'}`
+				result.function && `${result.function} task check-in${result.function === 1 ? '' : 's'}`,
+				result.progress && `${result.progress} progress check result${result.progress === 1 ? '' : 's'}`
 			].filter(Boolean);
 			const tail = extras.length > 1 ? `${extras.slice(0, -1).join(', ')} and ${extras.at(-1)}` : extras[0];
 			notify(`${result.added} routine${result.added === 1 ? '' : 's'}${tail ? `, ${tail}` : ''} restored.`);
