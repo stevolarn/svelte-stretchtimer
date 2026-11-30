@@ -1186,21 +1186,35 @@ textarea {
 }
 
 .bad-day-btn {
-	display: block;
-	margin-top: 0.6rem;
-	padding: 0.5rem 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin-top: 0.75rem;
+	padding: 0.45rem 0.9rem;
 	min-height: 44px;
-	background: none;
-	border: none;
-	color: var(--muted);
+	background: var(--surface-2);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	color: var(--text);
 	font: inherit;
+	font-weight: 600;
 	text-align: left;
 	cursor: pointer;
 }
 
+.bad-day-btn:hover {
+	border-color: var(--accent);
+}
+
+.bad-day-btn:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
 .bad-day-btn.on {
+	background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+	border-color: var(--accent);
 	color: var(--accent);
-	font-weight: 600;
 }
 
 .review-stats {

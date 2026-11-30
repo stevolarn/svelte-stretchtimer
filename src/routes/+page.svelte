@@ -428,7 +428,7 @@
 		</ul>
 	{/if}
 	{#if !flare && !easeOff}
-		<button class="bad-day-btn small" class:on={badDay} aria-pressed={badDay} onclick={() => toggleBadDay()}>
+		<button type="button" class="bad-day-btn small" class:on={badDay} aria-pressed={badDay} onclick={() => toggleBadDay()}>
 			{badDay ? '🌧 Gentle today · undo' : '🌧 Having a bad day? Go gentle today'}
 		</button>
 	{/if}
