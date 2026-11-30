@@ -1,6 +1,8 @@
 import type { FunctionCheck, MorningCheck, PainEntry, Routine, SessionEntry, Stretch } from './types.ts';
 import { addDays, todayKey } from './time.ts';
 import { clampReps, clampRepSeconds } from './timeline.ts';
+import { swapToVariant, variantOf } from './variants.ts';
+import { stockFor } from './muscles.ts';
 
 /*
  * Rehab helpers built on the tendon pain-monitoring model (Silbernagel 2007):
@@ -149,8 +151,22 @@ function withReps(s: Stretch, reps: number): Stretch {
 	return { ...s, reps, repSeconds: tempo, durationSeconds: reps * tempo };
 }
 
+/** Swap to the next move along its ladder, with a line for the preview. Not on rehab-plan routines (stages pick those). */
+function laddered(r: Routine, s: Stretch, dir: 'easier' | 'harder', changes: string[]): Stretch | null {
+	if (r.managed === 'rehab') return null;
+	const target = variantOf(s, dir);
+	if (!target) return null;
+	// Don't make a duplicate of a move the routine already has.
+	if (r.stretches.some((x) => x.id !== s.id && stockFor(x)?.id === target.id)) return null;
+	const next = swapToVariant(s, target, dir);
+	const dose = next.mode === 'reps' ? `${next.reps} reps` : `${next.durationSeconds}s`;
+	changes.push(`${stretchName(s)} → ${next.name} (${dir} move, ${dose})`);
+	return next;
+}
+
 /**
- * One small step up: holds +5s (up to 60s) and reps +2 (up to 15). At 15 reps the
+ * One small step up: holds +5s (up to 60s) and reps +2 (up to 15). At the cap, a move with a
+ * harder version swaps to it at that move's starting dose; otherwise at 15 reps the
  * next step is a heavier load and back to 10 reps, which the user makes in the editor.
  * Sets are left alone; an extra set is its own choice (change one thing at a time).
  * With `only`, just the matching stretches change (one rehab area).
@@ -163,6 +179,8 @@ export function progressRoutine(r: Routine, only?: (s: Stretch) => boolean): Dos
 		if (s.mode === 'reps') {
 			const reps = clampReps(s.reps);
 			if (reps >= REPS_CAP) {
+				const harder = laddered(r, s, 'harder', changes);
+				if (harder) return harder;
 				tips.push(`${stretchName(s)}: at ${reps} reps, try a heavier load and drop back to 10`);
 				return { ...s };
 			}
@@ -170,7 +188,7 @@ export function progressRoutine(r: Routine, only?: (s: Stretch) => boolean): Dos
 			changes.push(`${stretchName(s)}: ${reps} → ${next} reps`);
 			return withReps(s, next);
 		}
-		if (s.durationSeconds >= HOLD_CAP) return { ...s };
+		if (s.durationSeconds >= HOLD_CAP) return laddered(r, s, 'harder', changes) ?? { ...s };
 		const next = Math.min(HOLD_CAP, s.durationSeconds + 5);
 		changes.push(`${stretchName(s)}: ${s.durationSeconds}s → ${next}s`);
 		return { ...s, durationSeconds: next };
@@ -181,6 +199,7 @@ export function progressRoutine(r: Routine, only?: (s: Stretch) => boolean): Dos
 /**
  * About 25% less: with more than one set, drop a set and leave the moves alone;
  * otherwise shorten holds (to the nearest 5s, at least 10s) and cut reps (at least 3).
+ * A move already at that floor swaps to its easier version, if it has one.
  * With `only`, just the matching stretches change and sets (which cover every move) stay.
  */
 export function easeRoutine(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
@@ -198,12 +217,12 @@ export function easeRoutine(r: Routine, only?: (s: Stretch) => boolean): DoseCha
 		if (s.mode === 'reps') {
 			const reps = clampReps(s.reps);
 			const next = Math.max(REPS_FLOOR, Math.round(reps * 0.75));
-			if (next >= reps) return { ...s };
+			if (next >= reps) return laddered(r, s, 'easier', changes) ?? { ...s };
 			changes.push(`${stretchName(s)}: ${reps} → ${next} reps`);
 			return withReps(s, next);
 		}
 		const next = Math.max(HOLD_FLOOR, Math.round((s.durationSeconds * 0.75) / 5) * 5);
-		if (next >= s.durationSeconds) return { ...s };
+		if (next >= s.durationSeconds) return laddered(r, s, 'easier', changes) ?? { ...s };
 		changes.push(`${stretchName(s)}: ${s.durationSeconds}s → ${next}s`);
 		return { ...s, durationSeconds: next };
 	});

@@ -24,6 +24,7 @@
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { uid } from '$lib/util';
 	import { showToast } from '$lib/toast.svelte';
+	import { swapToVariant, variantOf } from '$lib/variants';
 	import { type Stretch, type StockStretch } from '$lib/types';
 	import Stepper from '$lib/components/Stepper.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
@@ -154,6 +155,33 @@
 				const current = getRoutine(routineId)?.stretches ?? list;
 				if (removed.photoId && !current.some((s) => s.id === removed.id)) {
 					void deletePhotoData(removed.photoId).catch(() => {});
+				}
+			}
+		});
+	}
+
+	/** Swap a move for its easier or harder version from the library (same place, sets and load). */
+	function swapVariant(index: number, dir: 'easier' | 'harder'): void {
+		if (!routine) return;
+		const original = routine.stretches[index];
+		const target = original && variantOf(original, dir);
+		if (!target) return;
+		routine.stretches[index] = swapToVariant(original, target, dir);
+		saveAll();
+		const routineId = routine.id;
+		showToast(`Swapped to ${dir === 'easier' ? 'the easier' : 'the harder'} “${target.name}”`, {
+			action: 'Undo',
+			onAction: () => {
+				const list = getRoutine(routineId)?.stretches;
+				const at = list?.findIndex((x) => x.id === original.id) ?? -1;
+				if (!list || at < 0) return;
+				list[at] = original;
+				saveAll();
+			},
+			onExpire: () => {
+				const current = getRoutine(routineId)?.stretches ?? [];
+				if (original.photoId && !current.some((x) => x.photoId === original.photoId)) {
+					void deletePhotoData(original.photoId).catch(() => {});
 				}
 			}
 		});
@@ -712,6 +740,23 @@
 					<StretchIllustration iconKey={s.iconKey} name={s.name} size="100%" rounded={14} />
 				{/if}
 			</div>
+
+			{@const easier = variantOf(s, 'easier')}
+			{@const harder = variantOf(s, 'harder')}
+			{#if easier || harder}
+				<div class="variant-row" role="group" aria-label="Swap for another version">
+					{#if easier}
+						<button class="btn small" onclick={() => swapVariant(editingIndex, 'easier')} title={`Swap for ${easier.name}`}>
+							<span><span aria-hidden="true">‹</span> Easier</span><span class="variant-name muted">{easier.name}</span>
+						</button>
+					{/if}
+					{#if harder}
+						<button class="btn small" onclick={() => swapVariant(editingIndex, 'harder')} title={`Swap for ${harder.name}`}>
+							<span>Harder <span aria-hidden="true">›</span></span><span class="variant-name muted">{harder.name}</span>
+						</button>
+					{/if}
+				</div>
+			{/if}
 
 			<div class="field">
 				<label for="stretch-name">Name</label>
@@ -1275,5 +1320,25 @@
 		width: 100%;
 		font-weight: 700;
 		padding: 0.75rem;
+	}
+	.variant-row {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+	.variant-row .btn {
+		display: grid;
+		justify-items: center;
+		gap: 0.1rem;
+		min-width: 0;
+		text-align: center;
+	}
+	.variant-name {
+		font-size: 0.75rem;
+		font-weight: 400;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>
