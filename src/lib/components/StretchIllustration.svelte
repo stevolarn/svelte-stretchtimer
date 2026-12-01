@@ -26,12 +26,26 @@
 	const ref = (v: string | undefined) => v?.replace('url(#', `url(#${uid}-`);
 
 	let reducedMotion = $state(false);
+	let svgEl: SVGSVGElement | undefined = $state();
 	onMount(() => {
 		const query = window.matchMedia('(prefers-reduced-motion: reduce)');
 		reducedMotion = query.matches;
 		const update = () => (reducedMotion = query.matches);
 		query.addEventListener('change', update);
-		return () => query.removeEventListener('change', update);
+		// Long lists hold many animated figures; only run the ones on screen.
+		const io =
+			svgEl && 'IntersectionObserver' in window
+				? new IntersectionObserver(([entry]) => {
+						if (!svgEl) return;
+						if (entry.isIntersecting) svgEl.unpauseAnimations();
+						else svgEl.pauseAnimations();
+					})
+				: undefined;
+		if (svgEl) io?.observe(svgEl);
+		return () => {
+			query.removeEventListener('change', update);
+			io?.disconnect();
+		};
 	});
 
 	const key = $derived(resolveIconKey(iconKey, name));
@@ -61,9 +75,13 @@
 	function pathValues(layer: Extract<Layer, { tag: 'path' }>) {
 		return series(layer.d);
 	}
+
+	/** Body outline layers, referenced by the clip path that keeps muscle highlights on the figure. */
+	const silhouettes = $derived(pose.layers.flatMap((l, i) => (l.tag === 'path' && l.silhouette ? [i] : [])));
 </script>
 
 <svg
+	bind:this={svgEl}
 	class="stretch-illustration"
 	class:animated={moving}
 	viewBox="0 0 100 80"
@@ -76,10 +94,13 @@
 			<stop offset="100%" stop-color="var(--ill-bg-b)" />
 		</linearGradient>
 		<radialGradient id="{uid}-ill-glow">
-			<stop offset="0%" stop-color="var(--ill-gold)" stop-opacity="0.95" />
-			<stop offset="55%" stop-color="var(--ill-gold)" stop-opacity="0.45" />
-			<stop offset="100%" stop-color="var(--ill-gold)" stop-opacity="0" />
+			<stop offset="0%" stop-color="var(--ill-target)" stop-opacity="0.85" />
+			<stop offset="60%" stop-color="var(--ill-target)" stop-opacity="0.42" />
+			<stop offset="100%" stop-color="var(--ill-target)" stop-opacity="0" />
 		</radialGradient>
+		<clipPath id="{uid}-body">
+			{#each silhouettes as i (i)}<use href="#{uid}-s{i}" />{/each}
+		</clipPath>
 		<marker id="{uid}-motion-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
 			<path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--ill-accent)" />
 		</marker>
@@ -109,13 +130,16 @@
 		{:else if layer.tag === 'circle'}
 			{@const cx = series(layer.cx)}
 			{@const cy = series(layer.cy)}
-			<circle class={layer.cls} cx={at(layer.cx)} cy={at(layer.cy)} r={layer.r} fill={ref(layer.fill)} opacity={layer.opacity}>
-				{#if cx}<animate attributeName="cx" values={cx} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
-				{#if cy}<animate attributeName="cy" values={cy} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
-			</circle>
+			<g clip-path={layer.clip ? `url(#${uid}-body)` : undefined}>
+				<circle class={layer.cls} cx={at(layer.cx)} cy={at(layer.cy)} r={layer.r} fill={ref(layer.fill)} opacity={layer.opacity}>
+					{#if cx}<animate attributeName="cx" values={cx} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
+					{#if cy}<animate attributeName="cy" values={cy} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
+				</circle>
+			</g>
 		{:else}
 			{@const d = pathValues(layer)}
 			<path
+				id={layer.silhouette ? `${uid}-s${i}` : undefined}
 				class={layer.cls}
 				d={at(layer.d)}
 				fill={ref(layer.fill) ?? 'none'}
@@ -155,6 +179,12 @@
 		--ill-weight: #475569;
 		--ill-gold: #ffc93c;
 		--ill-shadow: rgba(15, 23, 42, 0.12);
+		--ill-skin-far: #dda27f;
+		--ill-line: #1b2740;
+		--ill-sole: #f1f5f9;
+		--ill-prop: #9fb3cc;
+		--ill-mat-edge: #6f9bd3;
+		--ill-target: #ff5b3a;
 	}
 	:global(html.dark) .stretch-illustration {
 		--ill-bg-a: #1e293b;
@@ -173,6 +203,12 @@
 		--ill-weight: #cbd5e1;
 		--ill-gold: #fde047;
 		--ill-shadow: rgba(0, 0, 0, 0.28);
+		--ill-skin-far: #e6b58c;
+		--ill-line: #0b1220;
+		--ill-sole: #e2e8f0;
+		--ill-prop: #64748b;
+		--ill-mat-edge: #3a5880;
+		--ill-target: #ff7a59;
 	}
 
 	.animated .anim-dash-flow {

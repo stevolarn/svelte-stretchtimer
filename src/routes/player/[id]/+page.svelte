@@ -431,8 +431,10 @@
 						<button class="idle-row" onclick={() => (previewStretch = s)} aria-label={`Show ${s.name || 'stretch'}`}>
 							<span class="idle-num">{i + 1}</span>
 							<PhotoThumb photoId={s.photoId} iconKey={s.iconKey} name={s.name} size={48} rounded={9} />
-							<span class="idle-name">{s.name || 'Untitled stretch'}{#if s.load?.trim()}<span class="idle-load muted small"> · {s.load.trim()}</span>{/if}</span>
-							<span class="idle-dur muted small">{stretchDurationLabel(s)}</span>
+							<span class="idle-text">
+								<span class="idle-name">{s.name || 'Untitled stretch'}</span>
+								<span class="idle-dur muted small">{stretchDurationLabel(s)}{#if s.load?.trim()} · {s.load.trim()}{/if}</span>
+							</span>
 							<span class="idle-chev" aria-hidden="true">›</span>
 						</button>
 					</li>
@@ -1014,14 +1016,16 @@
 		font-size: 0.85rem;
 		font-variant-numeric: tabular-nums;
 	}
-	.idle-name {
+	.idle-text {
 		flex: 1;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+	.idle-name {
 		font-weight: 600;
 		line-height: 1.25;
-	}
-	.idle-dur {
-		white-space: nowrap;
 	}
 	.idle-foot {
 		flex-shrink: 0;

@@ -8,6 +8,7 @@
 	import { formatSeconds } from '$lib/time';
 	import { showToast } from '$lib/toast.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import StretchIllustration from '$lib/components/StretchIllustration.svelte';
 	import type { RehabArea, RehabAreaState, RehabStage } from '$lib/types';
 
 	type Side = NonNullable<RehabAreaState['side']>;
@@ -106,6 +107,8 @@
 	}
 </script>
 
+<svelte:head><title>Rehab plan · Stretch & Recovery</title></svelte:head>
+
 <div class="page">
 	<a class="link back" href="/">{'‹ Home'}</a>
 	<div class="head"><h1>Rehab plan</h1></div>
@@ -197,7 +200,10 @@
 				{#if moves.length}
 					<ul class="moves">
 						{#each moves as m (m.id)}
-							<li class="small"><span>{m.name}</span><span class="muted">{stretchDurationLabel(m)}</span></li>
+							<li class="small">
+								<StretchIllustration iconKey={m.iconKey} name={m.name} size={36} rounded={7} animated={false} />
+								<span class="move-name">{m.name}</span><span class="muted">{stretchDurationLabel(m)}</span>
+							</li>
 						{/each}
 					</ul>
 				{/if}
@@ -205,7 +211,7 @@
 				{#if r && r.met.length}
 					<ul class="crit">
 						{#each r.met as c (c.label)}
-							<li class="small" class:muted={!c.ok}>{`${c.ok ? '✓' : '○'} ${c.label}`}</li>
+							<li class="small" class:muted={!c.ok}><span class="tick" class:ok={c.ok} aria-hidden="true">{c.ok ? '✓' : '○'}</span>{c.label}<span class="sr-only">{c.ok ? ' (met)' : ' (not yet)'}</span></li>
 						{/each}
 					</ul>
 				{/if}
@@ -316,7 +322,7 @@
 	}
 	.play { text-decoration: none; }
 	.stepper { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.25rem; }
-	.step { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; color: var(--muted, inherit); opacity: 0.7; }
+	.step { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; color: var(--muted, inherit); opacity: 0.7; }
 	.step span:last-child { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 	.step.cur { opacity: 1; color: var(--accent); font-weight: 600; }
 	.step.done { opacity: 1; }
@@ -324,12 +330,23 @@
 		width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem;
 		border: 1px solid var(--border); background: var(--surface-2);
 	}
+	/* connector from the previous stage's dot to this one */
+	.step + .step::before {
+		content: ''; position: absolute; top: calc(0.8rem - 1px); height: 2px; border-radius: 1px;
+		left: calc(-50% + 0.8rem + 0.1rem); right: calc(50% + 0.8rem + 0.35rem); background: var(--border);
+	}
+	.step.done + .step::before { background: var(--accent); }
+	.dot { position: relative; }
 	.step.cur .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
 	.step.done .dot { border-color: var(--accent); color: var(--accent); }
 	.moves, .crit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
-	.moves li { display: flex; justify-content: space-between; gap: 0.5rem; min-width: 0; }
-	.moves li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+	.moves { gap: 0.4rem; }
+	.moves li { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+	.move-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.moves li span:last-child { flex: none; }
+	.crit li { display: flex; gap: 0.4rem; }
+	.tick { flex: none; width: 1em; text-align: center; }
+	.tick.ok { color: var(--ok); font-weight: 700; }
 	.verdict { font-weight: 600; }
 	.actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 	.linkbtn { align-self: flex-start; background: none; border: 0; padding: 0.2rem 0; color: var(--accent); font: inherit; cursor: pointer; }

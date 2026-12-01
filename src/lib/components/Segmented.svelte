@@ -44,6 +44,8 @@
 		gap: 0.2rem;
 	}
 	.segmented button {
+		/* when a layout stretches the control to full width, the options share it instead of leaving a gap */
+		flex: 1 0 auto;
 		border: none;
 		background: transparent;
 		color: var(--muted);
@@ -51,6 +53,10 @@
 		border-radius: 8px;
 		font-weight: 600;
 		cursor: pointer;
+		transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+	}
+	.segmented button:not(.active):hover {
+		color: var(--text);
 	}
 	.segmented button.active {
 		background: var(--surface);

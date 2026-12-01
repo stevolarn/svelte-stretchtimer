@@ -384,15 +384,20 @@
 					One missed day doesn’t undo a habit — even 2 minutes gets you back on · {practised}/30 days
 				{:else if streakNow === 0}
 					Finish any routine to start one
-				{:else if !doneToday && !canRepair}
+				{:else if canRepair}
+					Missed {gap.length === 1 ? 'a day' : `${gap.length} days`} · use {gap.length === 1 ? 'a reserve day' : `${gap.length} reserve days`} to fill {gap.length === 1 ? 'it' : 'them'}
+				{:else if !doneToday}
 					Finish a routine today to keep it going
 				{:else}
 					{fixers} reserve day{fixers === 1 ? '' : 's'} · {fixerProgress(streak)}/7 days to the next
 				{/if}
 			</span>
 		</span>
-		<span class="today-pill" class:done={doneToday}>{doneToday ? '✓ Done today' : 'Not done today'}</span>
-		{#if !canRepair}<span class="chevron" aria-hidden="true">›</span>{/if}
+		{#if !canRepair}
+			<!-- with a gap to repair, the Fix button takes this slot -->
+			<span class="today-pill" class:done={doneToday}>{doneToday ? '✓ Done today' : 'Not done today'}</span>
+			<span class="chevron" aria-hidden="true">›</span>
+		{/if}
 	</a>
 	{#if canRepair}
 		<button class="btn primary small" onclick={handleRepairStreak}>🩹 Fix streak</button>

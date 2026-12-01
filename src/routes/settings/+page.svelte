@@ -747,7 +747,6 @@
 		padding: 0 1rem;
 	}
 	.goal-select {
-		margin-top: 0.5rem;
 		background: var(--surface);
 		color: var(--text);
 		border: 1px solid var(--border);
@@ -804,6 +803,7 @@
 	.set-stack {
 		flex-direction: column;
 		align-items: stretch;
+		gap: 0.6rem;
 		padding: 0.8rem 0;
 	}
 	.set-text {

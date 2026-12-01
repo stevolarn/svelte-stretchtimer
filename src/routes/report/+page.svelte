@@ -388,9 +388,8 @@
 	}
 	.routine-head {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		column-gap: 0.7rem;
+		flex-direction: column;
+		gap: 0.1rem;
 	}
 	.stretch-list {
 		margin-top: 0.2rem;

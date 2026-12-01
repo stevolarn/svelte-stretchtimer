@@ -5,6 +5,12 @@
  * figure shares the same proportions. Angles use dir(θ) = (sin θ, cos θ) in
  * screen space: 0 = down, 90 = right, 180 = up, -90 = left.
  * The figure is grounded on the floor automatically and centred unless placed.
+ *
+ * The body is drawn as filled, tapered shapes (torso with chest/waist/glutes,
+ * muscled limbs, sneakers, mitten hands, T-shirt sleeves) rather than strokes.
+ * Each depth group gets a single outline underlay so internal seams vanish and
+ * overlapping parts stay readable. Every frame emits the same path commands,
+ * so SMIL can interpolate between frames.
  */
 
 export type Pt = [number, number];
@@ -41,11 +47,26 @@ export interface Angles {
 	/** foot direction; defaults to perpendicular to the shin, toward the front */
 	foot?: number;
 	farFoot?: number;
+	/** wrist → fingertips; defaults to the forearm, or flat on the floor when the hand is planted */
+	palm?: number;
+	farPalm?: number;
+	/** shoulders lifted toward the ears (units, ~0–2.5), for shrugs */
+	shrug?: number;
+	/**
+	 * Foreshortening: segment length as a fraction of full length, for limbs pointing toward or away
+	 * from the viewer (e.g. thighs of a figure seated facing out of the picture). A frame that sets it
+	 * replaces the whole object.
+	 */
+	len?: Partial<Record<Segment, number>>;
 }
+
+export type Segment = 'torso' | 'arm' | 'forearm' | 'farArm' | 'farForearm' | 'thigh' | 'shin' | 'farThigh' | 'farShin';
 
 export type Prop =
 	| { type: 'wall'; at: JointName; dx: number }
 	| { type: 'block'; at: JointName; w?: number; dx?: number }
+	/** a chair seat under the joint (usually the pelvis); the backrest goes behind the back */
+	| { type: 'chair'; at: JointName; dx?: number }
 	/**
 	 * over: drawn on top of the near leg, e.g. a loop round both knees seen side on.
 	 * fixed: the `to` end stays put at that joint's still-frame position plus an offset (a band anchored to a wall).
@@ -101,8 +122,20 @@ export type Layer =
 			dash?: string;
 			cls?: string;
 			marker?: string;
+			/** part of the body silhouette (used to clip muscle highlights) */
+			silhouette?: boolean;
 	  }
-	| { tag: 'circle'; cx: number[]; cy: number[]; r: number; fill: string; opacity?: number; cls?: string }
+	| {
+			tag: 'circle';
+			cx: number[];
+			cy: number[];
+			r: number;
+			fill: string;
+			opacity?: number;
+			cls?: string;
+			/** clip to the body silhouette */
+			clip?: boolean;
+	  }
 	| { tag: 'rect'; x: number; y: number; w: number; h: number; rx: number; fill: string; opacity?: number };
 
 export interface Rendered {
@@ -116,6 +149,8 @@ export interface Rendered {
 export const FLOOR = 70;
 const L = { torso: 19, head: 7, arm: 11, forearm: 10, thigh: 14, shin: 13, foot: 3.6 };
 const R = { head: 5.4, hand: 2.3, trunk: 4.3, limb: 2.6 };
+/** outline half-width (drawn as an underlay, so only the outer half shows) */
+const LINE = 0.75;
 
 const C = {
 	shirt: 'var(--ill-shirt)',
@@ -123,12 +158,17 @@ const C = {
 	pants: 'var(--ill-body)',
 	pantsFar: 'var(--ill-body-far)',
 	skin: 'var(--ill-skin)',
+	skinFar: 'var(--ill-skin-far, var(--ill-skin))',
 	hair: 'var(--ill-hair)',
 	shoe: 'var(--ill-shoe)',
+	sole: 'var(--ill-sole, #f1f5f9)',
+	line: 'var(--ill-line, #0f172a)',
 	accent: 'var(--ill-accent)',
 	gold: 'var(--ill-gold)',
 	mat: 'var(--ill-mat)',
+	matEdge: 'var(--ill-mat-edge, var(--ill-mat))',
 	wall: 'var(--ill-wall)',
+	prop: 'var(--ill-prop, var(--ill-wall))',
 	band: 'var(--ill-band)',
 	weight: 'var(--ill-weight)',
 	strap: 'var(--ill-strap, #c9a46b)',
@@ -139,7 +179,15 @@ const C = {
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const dir = (deg: number): Pt => [Math.sin(rad(deg)), Math.cos(rad(deg))];
 const add = (a: Pt, b: Pt, s = 1): Pt => [a[0] + b[0] * s, a[1] + b[1] * s];
+const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
 const mid = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const unit = (v: Pt): Pt => {
+	const l = Math.hypot(v[0], v[1]);
+	return l < 1e-6 ? [0, 1] : [v[0] / l, v[1] / l];
+};
+/** rotate +90° in screen space */
+const perp = (v: Pt): Pt => [-v[1], v[0]];
 const n2 = (v: number) => Math.round(v * 100) / 100;
 const pt = (p: Pt) => `${n2(p[0])} ${n2(p[1])}`;
 
@@ -152,20 +200,25 @@ interface Skeleton {
 	hipFar: Pt;
 	face: Pt;
 	up: Pt;
+	/** front of the chest (side view) / picture-right (front view) */
+	right: Pt;
+	shrug: number;
 }
 
 function solve(a: Angles, view: 'side' | 'front', facing: 1 | -1): Skeleton {
 	const pelvis: Pt = [0, 0];
 	const up = dir(a.torso);
 	const right: Pt = [-up[1] * facing, up[0] * facing];
-	const neck = add(pelvis, up, L.torso);
+	const k = (seg: Segment) => a.len?.[seg] ?? 1;
+	const neck = add(pelvis, up, L.torso * k('torso'));
 	const bend = a.bend ?? 0;
 	const spineMid = add(mid(pelvis, neck), right, bend);
 
 	const front = view === 'front';
 	const sw = front ? 4.6 : 0;
 	const hw = front ? 3 : 0;
-	const shoulderBase = add(neck, up, -1.6);
+	const shrug = a.shrug ?? 0;
+	const shoulderBase = add(neck, up, shrug - 1.6);
 	const shoulder = add(shoulderBase, right, sw);
 	const farShoulder = add(shoulderBase, right, -sw);
 	const hipNear = add(pelvis, right, hw);
@@ -173,17 +226,17 @@ function solve(a: Angles, view: 'side' | 'front', facing: 1 | -1): Skeleton {
 
 	const headDir = dir(a.head ?? a.torso);
 	const head = add(neck, headDir, L.head);
-	const elbow = add(shoulder, dir(a.arm), L.arm);
-	const hand = add(elbow, dir(a.forearm), L.forearm);
-	const farElbow = add(farShoulder, dir(a.farArm), L.arm);
-	const farHand = add(farElbow, dir(a.farForearm), L.forearm);
-	const knee = add(hipNear, dir(a.thigh), L.thigh);
-	const foot = add(knee, dir(a.shin), L.shin);
-	const farKnee = add(hipFar, dir(a.farThigh), L.thigh);
-	const farFoot = add(farKnee, dir(a.farShin), L.shin);
+	const elbow = add(shoulder, dir(a.arm), L.arm * k('arm'));
+	const hand = add(elbow, dir(a.forearm), L.forearm * k('forearm'));
+	const farElbow = add(farShoulder, dir(a.farArm), L.arm * k('farArm'));
+	const farHand = add(farElbow, dir(a.farForearm), L.forearm * k('farForearm'));
+	const knee = add(hipNear, dir(a.thigh), L.thigh * k('thigh'));
+	const foot = add(knee, dir(a.shin), L.shin * k('shin'));
+	const farKnee = add(hipFar, dir(a.farThigh), L.thigh * k('farThigh'));
+	const farFoot = add(farKnee, dir(a.farShin), L.shin * k('farShin'));
 	const footLen = front ? 2.4 : L.foot;
-	const toe = add(foot, dir(a.foot ?? a.shin + (front ? 30 : 90 * facing)), footLen);
-	const farToe = add(farFoot, dir(a.farFoot ?? a.farShin + (front ? -30 : 90 * facing)), footLen);
+	const toe = add(foot, dir(footAngle(a, 'near', front, facing)), footLen);
+	const farToe = add(farFoot, dir(footAngle(a, 'far', front, facing)), footLen);
 	const face: Pt = [-headDir[1] * facing, headDir[0] * facing];
 
 	return {
@@ -194,52 +247,319 @@ function solve(a: Angles, view: 'side' | 'front', facing: 1 | -1): Skeleton {
 		hipNear,
 		hipFar,
 		face,
-		up: headDir
+		up: headDir,
+		right,
+		shrug
 	};
+}
+
+function footAngle(a: Angles, side: 'near' | 'far', front: boolean, facing: 1 | -1): number {
+	if (side === 'near') return a.foot ?? a.shin + (front ? 30 : 90 * facing);
+	return a.farFoot ?? a.farShin + (front ? -30 : 90 * facing);
+}
+
+/* ------------------------------------------------------------------ Shapes */
+
+type Cmd = { c: 'M' | 'L' | 'C' | 'Q' | 'Z'; p: Pt[] };
+type Shape = Cmd[];
+
+const KAPPA = 0.5523;
+
+function shapeToD(s: Shape): string {
+	let d = '';
+	for (const cmd of s) d += cmd.c + cmd.p.map(pt).join(' ');
+	return d;
+}
+
+function mapShape(s: Shape, f: (p: Pt) => Pt): Shape {
+	return s.map((c) => ({ c: c.c, p: c.p.map(f) }));
+}
+
+/** Semicircular cap from c+n*r round through c+u*r to c-n*r, as two cubics. */
+function cap(c: Pt, u: Pt, n: Pt, r: number): Cmd[] {
+	const a = add(c, n, r);
+	const tip = add(c, u, r);
+	const b = add(c, n, -r);
+	return [
+		{ c: 'C', p: [add(a, u, KAPPA * r), add(tip, n, KAPPA * r), tip] },
+		{ c: 'C', p: [add(tip, n, -KAPPA * r), add(b, u, KAPPA * r), b] }
+	];
+}
+
+interface TaperOpts {
+	/** outline width at the middle on the +n / -n side (defaults to straight) */
+	wn?: number;
+	ws?: number;
+	/** where along the segment the bulge sits (0–1) */
+	at?: number;
+	/** square off the far end (sleeve hems) */
+	flatB?: boolean;
+}
+
+/** A limb segment: round end at a (radius ra), end at b (radius rb), optional muscle bulges. */
+function taper(a: Pt, ra: number, b: Pt, rb: number, o: TaperOpts = {}): Shape {
+	const u = unit(sub(b, a));
+	const n = perp(u);
+	const at = o.at ?? 0.5;
+	const m = lerp(a, b, at);
+	const base = (ra + rb) / 2;
+	const cn = add(m, n, 2 * (o.wn ?? base) - base);
+	const cs = add(m, n, -(2 * (o.ws ?? base) - base));
+	const s: Shape = [{ c: 'M', p: [add(a, n, ra)] }, { c: 'Q', p: [cn, add(b, n, rb)] }];
+	if (o.flatB) {
+		const b1 = add(b, n, -rb);
+		s.push({ c: 'C', p: [add(add(b, n, rb), u, 0.25), add(b1, u, 0.25), b1] });
+	} else s.push(...cap(b, u, n, rb));
+	s.push({ c: 'Q', p: [cs, add(a, n, -ra)] });
+	s.push(...cap(a, [-u[0], -u[1]], [-n[0], -n[1]], ra));
+	s.push({ c: 'Z', p: [] });
+	return s;
+}
+
+/** Closed smooth curve through points (Catmull-Rom → cubic Béziers). */
+function smooth(ps: Pt[]): Shape {
+	const n = ps.length;
+	const s: Shape = [{ c: 'M', p: [ps[0]] }];
+	for (let i = 0; i < n; i++) {
+		const p0 = ps[(i - 1 + n) % n];
+		const p1 = ps[i];
+		const p2 = ps[(i + 1) % n];
+		const p3 = ps[(i + 2) % n];
+		s.push({
+			c: 'C',
+			p: [
+				[p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6],
+				[p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6],
+				p2
+			]
+		});
+	}
+	s.push({ c: 'Z', p: [] });
+	return s;
+}
+
+/** Signed area of a polygon; used to keep every shape wound the same way. */
+function area(ps: Pt[]): number {
+	let a = 0;
+	for (let i = 0; i < ps.length; i++) {
+		const p = ps[i];
+		const q = ps[(i + 1) % ps.length];
+		a += p[0] * q[1] - q[0] * p[1];
+	}
+	return a / 2;
+}
+/** taper() winds with positive area in screen space; match it. */
+const wound = (ps: Pt[]) => (area(ps) < 0 ? [...ps].reverse() : ps);
+
+function shapePoints(s: Shape): Pt[] {
+	return s.flatMap((c) => c.p);
+}
+
+/* ------------------------------------------------------------------- Body */
+
+type Profile = Array<[t: number, front: number, back: number]>;
+
+// Side view, measured from the spine line toward the chest (front) and back.
+const SHIRT_SIDE: Profile = [
+	[0.13, 3.3, 3.9],
+	[0.3, 3.15, 3.35],
+	[0.5, 3.45, 3.5],
+	[0.7, 4.25, 3.85],
+	[0.85, 3.95, 3.85],
+	[0.96, 2.7, 3.2],
+	[1.04, 1.7, 2.1]
+];
+const PANTS_SIDE: Profile = [
+	[-0.17, 1.2, 2.2],
+	[-0.08, 2.8, 4.3],
+	[0.06, 3.35, 4.7],
+	[0.24, 3.2, 3.7]
+];
+// Front view: half widths.
+const SHIRT_FRONT: Profile = [
+	[0.13, 5.2, 5.2],
+	[0.34, 4.75, 4.75],
+	[0.55, 5.0, 5.0],
+	[0.74, 5.6, 5.6],
+	[0.88, 5.8, 5.8],
+	[0.96, 5.1, 5.1],
+	[1.03, 2.6, 2.6]
+];
+const PANTS_FRONT: Profile = [
+	[-0.16, 2.6, 2.6],
+	[-0.06, 5.5, 5.5],
+	[0.08, 5.6, 5.6],
+	[0.24, 5.0, 5.0]
+];
+
+function spineAt(s: Skeleton, t: number): { p: Pt; n: Pt } {
+	const p0 = s.joints.pelvis;
+	const c = s.spineMid;
+	const p2 = s.joints.neck;
+	const p: Pt = [
+		(1 - t) ** 2 * p0[0] + 2 * t * (1 - t) * c[0] + t * t * p2[0],
+		(1 - t) ** 2 * p0[1] + 2 * t * (1 - t) * c[1] + t * t * p2[1]
+	];
+	const tan = unit([2 * (1 - t) * (c[0] - p0[0]) + 2 * t * (p2[0] - c[0]), 2 * (1 - t) * (c[1] - p0[1]) + 2 * t * (p2[1] - c[1])]);
+	// front normal: the same handedness as `right` in solve()
+	const r = s.right;
+	const n0 = perp(tan);
+	const n: Pt = n0[0] * r[0] + n0[1] * r[1] >= 0 ? n0 : [-n0[0], -n0[1]];
+	return { p, n };
+}
+
+function trunk(s: Skeleton, prof: Profile, rounded: boolean): Shape {
+	const fronts: Pt[] = [];
+	const backs: Pt[] = [];
+	// a shrug lifts the shirt's shoulder line with the shoulder joints
+	const lift = (t: number) => (rounded ? 0 : s.shrug * Math.min(1, Math.max(0, (t - 0.7) / 0.26)));
+	const up = unit(sub(s.joints.neck, s.joints.pelvis));
+	for (const [t, f, b] of prof) {
+		const { p, n } = spineAt(s, t);
+		fronts.push(add(add(p, n, f), up, lift(t)));
+		backs.push(add(add(p, n, -b), up, lift(t)));
+	}
+	const first = prof[0][0];
+	const last = prof[prof.length - 1][0];
+	const top = add(spineAt(s, last + 0.03).p, up, lift(1));
+	const bottom = spineAt(s, first - (rounded ? 0.03 : 0.005)).p;
+	return smooth(wound([...fronts, top, ...backs.reverse(), bottom]));
+}
+
+interface Fig {
+	parts: Record<string, Shape>;
+	bounds: { minX: number; maxX: number; maxY: number };
+}
+
+type ArmSide = 'near' | 'far';
+
+function buildFigure(s: Skeleton, a: Angles, front: boolean, facing: 1 | -1, def: PoseDef, floorY: number): Fig {
+	const j = s.joints;
+	const parts: Record<string, Shape> = {};
+
+	// Legs: thick at the hip, calf bulge behind the shin.
+	const leg = (side: 'near' | 'far') => {
+		const hip = side === 'near' ? s.hipNear : s.hipFar;
+		const knee = side === 'near' ? j.knee : j.farKnee;
+		const ankle = side === 'near' ? j.foot : j.farFoot;
+		// +n of a limb is its back (posterior) when facing right
+		const post = (w: number, ant: number) => (front ? { wn: (w + ant) / 2, ws: (w + ant) / 2 } : facing === 1 ? { wn: w, ws: ant } : { wn: ant, ws: w });
+		parts[side + 'Thigh'] = taper(hip, front ? 3.1 : 3.35, knee, 2.15, post(2.95, 2.9));
+		parts[side + 'Shin'] = taper(knee, 2.15, ankle, 1.3, { ...post(2.5, 1.85), at: 0.34 });
+		const toe = side === 'near' ? s.toe : s.farToe;
+		const fa = dir(footAngle(a, side, front, facing));
+		if (front) {
+			parts[side + 'Shoe'] = taper(add(ankle, unit(sub(ankle, knee)), 0.2), 1.45, add(toe, fa, 0.2), 1.75);
+			parts[side + 'Sole'] = [];
+		} else {
+			// local frame: x toward the toes, y toward the sole
+			const sole = dir(footAngle(a, side, front, facing) - 90 * facing);
+			const P = (x: number, y: number): Pt => add(add(ankle, fa, x), sole, y);
+			parts[side + 'Shoe'] = smooth(
+				wound([P(-1.45, -1.45), P(-1.95, 0.4), P(-1.7, 2.2), P(-0.6, 2.62), P(2.6, 2.62), P(4.35, 2.35), P(4.75, 1.4), P(3.9, 0.55), P(1.9, -0.25), P(0.95, -1.5)])
+			);
+			parts[side + 'Sole'] = smooth(wound([P(-1.75, 1.75), P(-0.6, 2.62), P(2.6, 2.62), P(4.4, 2.3), P(4.3, 1.7), P(2.6, 1.95), P(-0.5, 1.95)]));
+		}
+	};
+	leg('far');
+	leg('near');
+
+	// Arms: short sleeves over a tapered upper arm, forearm, mitten hand (a fist when holding something).
+	const holds = new Set<JointName>();
+	for (const p of def.props ?? []) {
+		if (p.type === 'dumbbell' || p.type === 'bar' || p.type === 'ball') holds.add(p.at);
+		if (p.type === 'strap' || p.type === 'band') {
+			holds.add(p.from);
+			holds.add(p.to);
+		}
+	}
+	const towardHead = Math.sign(j.head[0] - j.pelvis[0]) || facing;
+	const arm = (side: ArmSide) => {
+		const sh = side === 'near' ? j.shoulder : j.farShoulder;
+		const el = side === 'near' ? j.elbow : j.farElbow;
+		const wr = side === 'near' ? j.hand : j.farHand;
+		const fore = unit(sub(wr, el));
+		parts[side + 'Upper'] = taper(sh, 2.2, el, 1.6, { wn: 1.95, ws: 1.95, at: 0.4 });
+		parts[side + 'Fore'] = taper(el, 1.6, wr, 1.12, { wn: 1.65, ws: 1.65, at: 0.3 });
+		parts[side + 'Sleeve'] = taper(add(sh, unit(sub(el, sh)), -0.35), 2.65, lerp(sh, el, 0.5), 2.2, { flatB: true });
+		const palmA = side === 'near' ? a.palm : a.farPalm;
+		const name: JointName = side === 'near' ? 'hand' : 'farHand';
+		if (holds.has(name)) {
+			parts[side + 'Hand'] = taper(add(wr, fore, 0.2), 1.35, add(wr, fore, 1.5), 1.55);
+		} else if (palmA === undefined && fore[1] > 0.45 && floorY - wr[1] < 3.8) {
+			// planted on the floor: palm flat, fingers toward the head
+			const d: Pt = [towardHead, 0];
+			const base: Pt = [wr[0] - towardHead * 0.3, wr[1] + 0.95];
+			parts[side + 'Hand'] = taper(base, 1.2, add(base, d, 2.6), 1.2);
+		} else {
+			const hd = palmA === undefined ? fore : dir(palmA);
+			parts[side + 'Hand'] = taper(add(wr, hd, 0.2), 1.2, add(wr, hd, 2.2), 1.38);
+		}
+	};
+	arm('far');
+	arm('near');
+
+	parts.pants = trunk(s, front ? PANTS_FRONT : PANTS_SIDE, true);
+	parts.shirt = trunk(s, front ? SHIRT_FRONT : SHIRT_SIDE, false);
+
+	// Neck, head, hair, ears
+	const hc = j.head;
+	const f = s.face;
+	const u = s.up;
+	parts.neck = taper(add(j.neck, unit(sub(j.neck, j.pelvis)), -1.2), 1.6, add(j.neck, u, 4.2), 1.45);
+	const HR = 5.0;
+	const ring = (r: number, from: number, to: number, steps: number) =>
+		Array.from({ length: steps }, (_, i) => {
+			const deg = from + ((to - from) * i) / (steps - 1);
+			return add(hc, add([f[0] * Math.cos(rad(deg)), f[1] * Math.cos(rad(deg))], u, Math.sin(rad(deg))), r);
+		});
+	parts.head = smooth(wound(ring(HR, 0, 345, 24)));
+	const hr = HR + 0.45;
+	if (front) {
+		parts.hair = smooth(wound([...ring(hr, 0, 180, 9), add(add(hc, f, -3.6), u, 1.4), add(hc, u, 2.6), add(add(hc, f, 3.6), u, 1.4)]));
+		parts.ears = [...taper(add(hc, f, HR - 0.2), 1.05, add(add(hc, f, HR - 0.2), u, -0.8), 0.95), ...taper(add(hc, f, -(HR - 0.2)), 1.05, add(add(hc, f, -(HR - 0.2)), u, -0.8), 0.95)];
+	} else {
+		parts.hair = smooth(
+			wound([
+				...ring(hr, 50, 235, 10),
+				add(add(hc, f, -2.8), u, -2.2),
+				add(add(hc, f, -2.0), u, 0.2),
+				add(add(hc, f, -0.4), u, 1.6),
+				add(add(hc, f, 2.2), u, 2.2)
+			])
+		);
+		parts.ears = taper(add(add(hc, f, -0.7), u, -0.2), 1.15, add(add(hc, f, -0.6), u, -1.1), 0.95);
+	}
+
+	let minX = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	for (const [k, shape] of Object.entries(parts)) {
+		if (k.endsWith('Sole') || k === 'hair' || k === 'ears') continue;
+		for (const p of shapePoints(shape)) {
+			minX = Math.min(minX, p[0]);
+			maxX = Math.max(maxX, p[0]);
+			maxY = Math.max(maxY, p[1]);
+		}
+	}
+	return { parts, bounds: { minX, maxX, maxY } };
+}
+
+/** Joint-circle extents of the bare skeleton; only used to tell whether a hand is on the floor. */
+function skeletonMaxY(s: Skeleton): number {
+	let maxY = -Infinity;
+	for (const [name, p] of Object.entries(s.joints) as [JointName, Pt][]) {
+		const r = name === 'head' ? R.head : name === 'hand' || name === 'farHand' ? R.hand : ['pelvis', 'neck', 'shoulder', 'farShoulder'].includes(name) ? R.trunk : R.limb;
+		maxY = Math.max(maxY, p[1] + r);
+	}
+	for (const p of [s.toe, s.farToe]) maxY = Math.max(maxY, p[1] + R.limb);
+	return maxY;
 }
 
 function shift(s: Skeleton, dx: number, dy: number): Skeleton {
 	const m = (p: Pt): Pt => [p[0] + dx, p[1] + dy];
 	const joints = Object.fromEntries(Object.entries(s.joints).map(([k, v]) => [k, m(v)])) as Skeleton['joints'];
 	return { ...s, joints, spineMid: m(s.spineMid), toe: m(s.toe), farToe: m(s.farToe), hipNear: m(s.hipNear), hipFar: m(s.hipFar) };
-}
-
-function radius(name: JointName): number {
-	if (name === 'head') return R.head;
-	if (name === 'hand' || name === 'farHand') return R.hand;
-	if (name === 'pelvis' || name === 'neck' || name === 'shoulder' || name === 'farShoulder') return R.trunk;
-	return R.limb;
-}
-
-function extents(s: Skeleton) {
-	let minX = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-	for (const [name, p] of Object.entries(s.joints) as [JointName, Pt][]) {
-		const r = radius(name);
-		minX = Math.min(minX, p[0] - r);
-		maxX = Math.max(maxX, p[0] + r);
-		maxY = Math.max(maxY, p[1] + r);
-	}
-	for (const p of [s.toe, s.farToe, s.spineMid]) {
-		minX = Math.min(minX, p[0] - R.limb);
-		maxX = Math.max(maxX, p[0] + R.limb);
-		maxY = Math.max(maxY, p[1] + R.limb);
-	}
-	return { minX, maxX, maxY };
-}
-
-function hairPath(s: Skeleton, front: boolean): string {
-	const c = s.joints.head;
-	const f = s.face;
-	const u = s.up;
-	const r = R.head + 0.35;
-	const at = (deg: number): Pt => add(c, [f[0] * Math.cos(rad(deg)) + u[0] * Math.sin(rad(deg)), f[1] * Math.cos(rad(deg)) + u[1] * Math.sin(rad(deg))], r);
-	const [a, b] = front ? [12, 168] : [62, 212];
-	const cross = f[0] * u[1] - f[1] * u[0];
-	const sweep = cross < 0 ? 0 : 1;
-	const inner = add(c, u, front ? 1.2 : 0.6);
-	return `M${pt(at(a))}A${r} ${r} 0 0 ${sweep} ${pt(at(b))}Q${pt(inner)} ${pt(at(a))}Z`;
 }
 
 function bandPath(a: Pt, b: Pt, w: number): string {
@@ -260,21 +580,46 @@ export function renderPose(def: PoseDef): Rendered {
 	const angles = def.frames.map((f) => ({ ...base, ...f }) as Angles);
 	const anchor = def.anchor ?? 'foot';
 
+	// Weight-bearing feet under a forward-tilted shin (squats, lunges) sit flat rather than perpendicular to the shin.
+	if (!front) {
+		for (const a of angles) {
+			const s = solve(a, view, facing);
+			const floorY = skeletonMaxY(s);
+			for (const side of ['near', 'far'] as const) {
+				const key = side === 'near' ? 'foot' : 'farFoot';
+				const shin = side === 'near' ? a.shin : a.farShin;
+				const ankle = side === 'near' ? s.joints.foot : s.joints.farFoot;
+				const tilt = (((shin * facing) % 360) + 540) % 360 - 180;
+				if (a[key] === undefined && tilt > 4 && tilt < 75 && floorY - ankle[1] < 4) a[key] = 90 * facing;
+			}
+		}
+	}
 	const raw = angles.map((a) => solve(a, view, facing));
-	const first = extents(raw[0]);
-	const dx0 = def.x !== undefined ? def.x - raw[0].joints[anchor][0] : 50 - (first.minX + first.maxX) / 2;
+	const figs = raw.map((s, i) => buildFigure(s, angles[i], front, facing, def, skeletonMaxY(s)));
+	const b0 = figs[0].bounds;
+	const dx0 = def.x !== undefined ? def.x - raw[0].joints[anchor][0] : 50 - (b0.minX + b0.maxX) / 2;
 	const anchorX = raw[0].joints[anchor][0] + dx0;
-	const sk = raw.map((s, i) => {
-		const dx = anchorX - s.joints[anchor][0];
-		const dy = FLOOR - 0.6 - extents(s).maxY - (def.lift?.[i] ?? 0);
-		return shift(s, dx, dy);
+	const offsets = raw.map((s, i) => [anchorX - s.joints[anchor][0], FLOOR - 0.3 - figs[i].bounds.maxY - (def.lift?.[i] ?? 0)] as Pt);
+	const sk = raw.map((s, i) => shift(s, offsets[i][0], offsets[i][1]));
+	const parts = figs.map((fg, i) => {
+		const [dx, dy] = offsets[i];
+		const out: Record<string, Shape> = {};
+		for (const [k, v] of Object.entries(fg.parts)) out[k] = mapShape(v, (p) => [p[0] + dx, p[1] + dy]);
+		return out;
 	});
 
 	const P = (fn: (s: Skeleton) => string) => sk.map(fn);
 	const J = (name: JointName) => sk.map((s) => s.joints[name]);
+	const D = (...names: string[]) => parts.map((ps) => names.map((n) => shapeToD(ps[n])).join(''));
 	const layers: Layer[] = [];
 	// static scenery and arrows follow the frame shown when not animating
-	const rest = sk[Math.min(def.still ?? 0, sk.length - 1)];
+	const restIdx = Math.min(def.still ?? 0, sk.length - 1);
+	const rest = sk[restIdx];
+	const restBounds = (() => {
+		const b = figs[restIdx].bounds;
+		const [dx, dy] = offsets[restIdx];
+		return { minX: b.minX + dx, maxX: b.maxX + dx };
+	})();
 
 	// Scenery
 	for (const prop of def.props ?? []) {
@@ -282,35 +627,56 @@ export function renderPose(def: PoseDef): Rendered {
 			const x = rest.joints[prop.at][0] + prop.dx;
 			const w = 14;
 			const left = prop.dx < 0;
-			layers.push({ tag: 'rect', x: left ? x - w : x, y: 4, w, h: FLOOR - 4, rx: 0, fill: C.wall });
-			layers.push({ tag: 'path', d: [`M${n2(x)} 4V${FLOOR}`], stroke: C.wall, width: 1.6, opacity: 1 });
+			layers.push({ tag: 'rect', x: n2(left ? x - w : x), y: 4, w, h: FLOOR - 4, rx: 0, fill: C.wall });
+			layers.push({ tag: 'path', d: [`M${n2(x)} 4V${FLOOR}`], stroke: C.prop, width: 1.2, opacity: 0.9 });
 		} else if (prop.type === 'block') {
 			const p = rest.joints[prop.at];
 			const w = prop.w ?? 14;
-			const top = p[1] + radius(prop.at);
-			layers.push({ tag: 'rect', x: n2(p[0] + (prop.dx ?? 0) - w / 2), y: n2(top), w, h: n2(FLOOR - top), rx: 1.5, fill: C.wall });
+			const top = p[1] + (prop.at === 'pelvis' ? 4.6 : prop.at.toLowerCase().includes('hand') ? 2.3 : 2.6);
+			layers.push({ tag: 'rect', x: n2(p[0] + (prop.dx ?? 0) - w / 2), y: n2(top), w, h: n2(FLOOR - top), rx: 1.5, fill: C.prop });
+			layers.push({ tag: 'rect', x: n2(p[0] + (prop.dx ?? 0) - w / 2), y: n2(top), w, h: 1.6, rx: 0.8, fill: C.wall });
+		} else if (prop.type === 'chair') {
+			const p = rest.joints[prop.at];
+			const top = n2(p[1] + 4.6);
+			if (front) {
+				const cx = p[0] + (prop.dx ?? 0);
+				layers.push({ tag: 'rect', x: n2(cx - 8), y: n2(top - 21), w: 16, h: 11, rx: 2, fill: C.prop });
+				layers.push({ tag: 'path', d: [`M${n2(cx - 9)} ${top}V${FLOOR}M${n2(cx + 9)} ${top}V${FLOOR}M${n2(cx - 7)} ${n2(top - 10)}V${top}M${n2(cx + 7)} ${n2(top - 10)}V${top}`], stroke: C.prop, width: 1.6 });
+				layers.push({ tag: 'path', d: [`M${n2(cx - 10.5)} ${top}H${n2(cx + 10.5)}`], stroke: C.prop, width: 2.6 });
+				continue;
+			}
+			const back = -facing;
+			const cx = p[0] + (prop.dx ?? 0);
+			const x0 = cx + back * 7.5;
+			const x1 = cx - back * 7.5;
+			const seat = `M${n2(x0)} ${top}H${n2(x1)}`;
+			const legs = `M${n2(x0 - back * 0.6)} ${top}V${FLOOR}M${n2(x1 + back * 0.6)} ${top}V${FLOOR}`;
+			const rest_ = `M${n2(x0)} ${top}L${n2(x0 + back * 1.6)} ${n2(top - 19)}`;
+			layers.push({ tag: 'path', d: [legs], stroke: C.prop, width: 1.6 });
+			layers.push({ tag: 'path', d: [rest_], stroke: C.prop, width: 1.9 });
+			layers.push({ tag: 'path', d: [`M${n2(x0 + back * 0.95)} ${n2(top - 11)}L${n2(x0 + back * 1.5)} ${n2(top - 18)}`], stroke: C.prop, width: 3.4 });
+			layers.push({ tag: 'path', d: [seat], stroke: C.prop, width: 2.6 });
 		}
 	}
-	if (def.mat) layers.push({ tag: 'rect', x: 8, y: FLOOR - 1.6, w: 84, h: 3.2, rx: 1.6, fill: C.mat, opacity: 0.85 });
-	else layers.push({ tag: 'path', d: [`M8 ${FLOOR + 0.6}H92`], stroke: C.mat, width: 1.4, opacity: 0.8 });
+	if (def.mat) {
+		layers.push({ tag: 'rect', x: 7, y: FLOOR - 1.4, w: 86, h: 3.6, rx: 1.8, fill: C.matEdge, opacity: 0.9 });
+		layers.push({ tag: 'rect', x: 7, y: FLOOR - 1.4, w: 86, h: 2.4, rx: 1.2, fill: C.mat });
+	} else layers.push({ tag: 'path', d: [`M6 ${FLOOR + 0.6}H94`], stroke: C.mat, width: 1.2, opacity: 0.7 });
 
-	const e = extents(rest);
-	const shadowRx = n2(Math.max(8, (e.maxX - e.minX) / 2));
+	const shadowRx = n2(Math.max(8, (restBounds.maxX - restBounds.minX) / 2 + 2));
+	const scx = (restBounds.minX + restBounds.maxX) / 2;
 	layers.push({
 		tag: 'path',
-		d: [`M${n2((e.minX + e.maxX) / 2 - shadowRx)} ${FLOOR}a${shadowRx} 2.2 0 1 0 ${n2(shadowRx * 2)} 0a${shadowRx} 2.2 0 1 0 ${n2(-shadowRx * 2)} 0`],
+		d: [`M${n2(scx - shadowRx)} ${FLOOR}a${shadowRx} 2 0 1 0 ${n2(shadowRx * 2)} 0a${shadowRx} 2 0 1 0 ${n2(-shadowRx * 2)} 0`],
 		fill: 'var(--ill-shadow)'
 	});
 
-	for (const g of def.glow ?? []) {
-		const pts = Array.isArray(g) ? sk.map((s) => mid(s.joints[g[0]], s.joints[g[1]])) : J(g);
-		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0])), cy: pts.map((p) => n2(p[1])), r: 8, fill: 'url(#ill-glow)', cls: 'glow-pulse' });
-	}
-
-	const limb = (a: JointName, b: JointName, c: JointName) => P((s) => `M${pt(s.joints[a])}L${pt(s.joints[b])}L${pt(s.joints[c])}`);
-	const legPath = (hip: 'hipNear' | 'hipFar', k: JointName, f: JointName) => P((s) => `M${pt(s[hip])}L${pt(s.joints[k])}L${pt(s.joints[f])}`);
-	const shoe = (f: JointName, t: 'toe' | 'farToe') => P((s) => `M${pt(s.joints[f])}L${pt(s[t])}`);
-	const hand = (h: JointName): Layer => ({ tag: 'circle', cx: J(h).map((p) => n2(p[0])), cy: J(h).map((p) => n2(p[1])), r: R.hand, fill: C.skin });
+	/** One outlined depth group: outline underlay of every shape, then the fills. */
+	const group = (items: Array<[string, string] | [string, string, 'nooutline']>) => {
+		const outlined = items.filter((it) => it[2] !== 'nooutline').map((it) => it[0]);
+		layers.push({ tag: 'path', d: D(...outlined), fill: C.line, stroke: C.line, width: LINE * 2, silhouette: true });
+		for (const [name, fill] of items) layers.push({ tag: 'path', d: D(name), fill });
+	};
 
 	const band = (prop: Extract<Prop, { type: 'band' }>): Layer => ({
 		tag: 'path',
@@ -323,51 +689,68 @@ export function renderPose(def: PoseDef): Rendered {
 		fill: 'none'
 	});
 
-	const armW = 4.3;
-	const legW = 5.4;
-	const shirtFar = front ? C.shirt : C.shirtFar;
 	const pantsFar = front ? C.pants : C.pantsFar;
+	const shirtFar = front ? C.shirt : C.shirtFar;
+	const skinFar = front ? C.skin : C.skinFar;
+	const armGroup = (side: ArmSide) =>
+		group([
+			[side + 'Upper', side === 'near' ? C.skin : skinFar],
+			[side + 'Fore', side === 'near' ? C.skin : skinFar],
+			[side + 'Hand', side === 'near' ? C.skin : skinFar],
+			[side + 'Sleeve', side === 'near' ? C.shirt : shirtFar]
+		]);
+	const shoeGroup = (side: ArmSide) => {
+		if (front) group([[side + 'Shoe', C.shoe]]);
+		else group([[side + 'Shoe', C.shoe], [side + 'Sole', C.sole, 'nooutline']]);
+	};
 
-	// Far side limbs
-	layers.push({ tag: 'path', d: shoe('farFoot', 'farToe'), stroke: C.shoe, width: 4 });
-	layers.push({ tag: 'path', d: legPath('hipFar', 'farKnee', 'farFoot'), stroke: pantsFar, width: legW });
-	if (!front) {
-		layers.push({ tag: 'path', d: limb('farShoulder', 'farElbow', 'farHand'), stroke: shirtFar, width: armW });
-		layers.push(hand('farHand'));
-	}
-
-	// Bands sit between far and near limbs
-	for (const prop of def.props ?? []) {
-		if (prop.type !== 'band' || prop.over) continue;
-		layers.push(band(prop));
-	}
-
-	// Trunk
-	layers.push({ tag: 'path', d: shoe('foot', 'toe'), stroke: C.shoe, width: 4 });
-	layers.push({ tag: 'path', d: legPath('hipNear', 'knee', 'foot'), stroke: C.pants, width: legW });
-	for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over) layers.push(band(prop));
-	layers.push({
-		tag: 'path',
-		d: P((s) => `M${pt(s.hipNear)}L${pt(s.hipFar)}`),
-		stroke: C.pants,
-		width: front ? 7 : 8
-	});
-	layers.push({
-		tag: 'path',
-		d: P((s) => `M${pt(add(s.joints.pelvis, s.up, 0))}Q${pt(s.spineMid)} ${pt(s.joints.neck)}`),
-		stroke: C.shirt,
-		width: front ? 10.5 : 8.6
-	});
-	layers.push({ tag: 'path', d: P((s) => `M${pt(s.joints.neck)}L${pt(add(s.joints.neck, s.up, 2.4))}`), stroke: C.skin, width: 3.2 });
 	if (front) {
-		layers.push({ tag: 'path', d: limb('farShoulder', 'farElbow', 'farHand'), stroke: shirtFar, width: armW });
-		layers.push(hand('farHand'));
+		group([
+			['farThigh', C.pants],
+			['farShin', C.pants],
+			['nearThigh', C.pants],
+			['nearShin', C.pants],
+			['pants', C.pants]
+		]);
+		shoeGroup('far');
+		shoeGroup('near');
+		for (const prop of def.props ?? []) if (prop.type === 'band' && !prop.over) layers.push(band(prop));
+		group([['shirt', C.shirt]]);
+		for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over) layers.push(band(prop));
+		group([
+			['ears', C.skinFar],
+			['neck', C.skin],
+			['head', C.skin],
+			['hair', C.hair, 'nooutline']
+		]);
+		armGroup('far');
+	} else {
+		group([
+			['farThigh', pantsFar],
+			['farShin', pantsFar]
+		]);
+		shoeGroup('far');
+		armGroup('far');
+		// Bands sit between far and near limbs
+		for (const prop of def.props ?? []) if (prop.type === 'band' && !prop.over) layers.push(band(prop));
+		group([
+			['pants', C.pants],
+			['nearThigh', C.pants],
+			['nearShin', C.pants]
+		]);
+		shoeGroup('near');
+		for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over) layers.push(band(prop));
+		group([['shirt', C.shirt]]);
+		group([
+			['neck', C.skin],
+			['head', C.skin],
+			['hair', C.hair, 'nooutline'],
+			['ears', C.skinFar, 'nooutline']
+		]);
 	}
-	layers.push({ tag: 'circle', cx: J('head').map((p) => n2(p[0])), cy: J('head').map((p) => n2(p[1])), r: R.head, fill: C.skin });
-	layers.push({ tag: 'path', d: P((s) => hairPath(s, front)), fill: C.hair });
 
 	// Near arm on top, gripping any dumbbell
-	layers.push({ tag: 'path', d: limb('shoulder', 'elbow', 'hand'), stroke: C.shirt, width: armW });
+	armGroup('near');
 	for (const prop of def.props ?? []) {
 		if (prop.type !== 'dumbbell') continue;
 		const ends = sk.map((s, i) => {
@@ -377,12 +760,12 @@ export function renderPose(def: PoseDef): Rendered {
 			const p = s.joints[prop.at];
 			return { a: add(p, d, -3.6), b: add(p, d, 3.6), n };
 		});
-		layers.push({ tag: 'path', d: ends.map((e) => `M${pt(e.a)}L${pt(e.b)}`), stroke: C.weight, width: 1.6 });
+		layers.push({ tag: 'path', d: ends.map((e) => `M${pt(e.a)}L${pt(e.b)}`), stroke: C.weight, width: 1.4 });
 		layers.push({
 			tag: 'path',
-			d: ends.map((e) => `M${pt(add(e.a, e.n, 2.3))}L${pt(add(e.a, e.n, -2.3))}M${pt(add(e.b, e.n, 2.3))}L${pt(add(e.b, e.n, -2.3))}`),
+			d: ends.map((e) => `M${pt(add(e.a, e.n, 2.4))}L${pt(add(e.a, e.n, -2.4))}M${pt(add(e.b, e.n, 2.4))}L${pt(add(e.b, e.n, -2.4))}`),
 			stroke: C.weight,
-			width: 2.6
+			width: 2.8
 		});
 	}
 	for (const prop of def.props ?? []) {
@@ -393,17 +776,24 @@ export function renderPose(def: PoseDef): Rendered {
 			const p = s.joints[prop.at];
 			return `M${pt(add(p, u, -3))}L${pt(add(p, u, 10))}`;
 		});
-		layers.push({ tag: 'path', d, stroke: C.bar, width: 3.2 });
+		layers.push({ tag: 'path', d, stroke: C.line, width: 4.4 });
+		layers.push({ tag: 'path', d, stroke: C.bar, width: 3 });
 	}
 	// Straps sit on top so the towel reads even when it runs behind the body
 	for (const prop of def.props ?? []) {
-		if (prop.type === 'strap') layers.push({ tag: 'path', d: P((s) => `M${pt(s.joints[prop.from])}L${pt(s.joints[prop.to])}`), stroke: C.strap, width: 2.4 });
+		if (prop.type === 'strap') layers.push({ tag: 'path', d: P((s) => `M${pt(s.joints[prop.from])}L${pt(s.joints[prop.to])}`), stroke: C.strap, width: 2.2 });
 	}
-	layers.push(hand('hand'));
 	for (const prop of def.props ?? []) {
 		if (prop.type !== 'ball') continue;
 		const pts = J(prop.at);
-		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0] + 1.6)), cy: pts.map((p) => n2(p[1] - 0.6)), r: 2.8, fill: C.ball });
+		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0] + 1.4)), cy: pts.map((p) => n2(p[1] - 0.4)), r: 3.2, fill: C.line });
+		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0] + 1.4)), cy: pts.map((p) => n2(p[1] - 0.4)), r: 2.6, fill: C.ball });
+	}
+
+	// Target muscles: a warm glow painted onto the body itself
+	for (const g of def.glow ?? []) {
+		const pts = Array.isArray(g) ? sk.map((s) => mid(s.joints[g[0]], s.joints[g[1]])) : J(g);
+		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0])), cy: pts.map((p) => n2(p[1])), r: 7.5, fill: 'url(#ill-glow)', cls: 'glow-pulse', clip: true });
 	}
 
 	for (const a of def.arrows ?? []) {
@@ -412,7 +802,7 @@ export function renderPose(def: PoseDef): Rendered {
 			tag: 'path',
 			d: [relPath(a.d, p)],
 			stroke: a.gold ? C.gold : C.accent,
-			width: 1.7,
+			width: 1.5,
 			dash: '3 2.4',
 			cls: 'anim-dash-flow',
 			marker: a.gold ? 'url(#motion-gold-arrow)' : 'url(#motion-arrow)'

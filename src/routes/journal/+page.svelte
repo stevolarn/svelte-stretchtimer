@@ -253,6 +253,9 @@
 		const lead = (parseKey(from).getDay() + 6) % 7;
 		return [...Array.from({ length: lead }, () => null), ...daily];
 	});
+	/** weeks shown; a month reads best as a calendar, a quarter fills the card, longer ranges scroll */
+	const heatCols = $derived(Math.ceil(cells.length / 7));
+	const heatLayout = $derived(heatCols <= 6 ? 'cal' : heatCols <= 18 ? 'fit' : 'scroll');
 
 	function parseKey(key: string): Date {
 		const [y, m, d] = key.split('-').map(Number);
@@ -311,10 +314,11 @@
 <div class="page">
 	<header class="spread head">
 		<h1>Journal</h1>
-		{#if painFirst}
-			<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
-		{:else}
+		{#if !painFirst}
 			<button class="btn ghost small" type="button" onclick={() => (editing = null)}>+ Log pain</button>
+		{:else if painLog.length > 0 || allActivity.length > 0}
+			<!-- an empty journal shows this button in its welcome card instead -->
+			<button class="btn primary" type="button" onclick={() => (editing = null)}>+ New entry</button>
 		{/if}
 	</header>
 	<a class="small link" href="/stats">Streak &amp; stats ›</a>
@@ -403,7 +407,10 @@
 				{/if}
 			</div>
 			<div class="heat" bind:this={heatEl}>
-				<div class="grid">
+				<div class="grid {heatLayout}" style:--cols={heatCols}>
+					{#if heatLayout === 'cal'}
+						{#each ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as d, i (i)}<span class="dow" aria-hidden="true">{d}</span>{/each}
+					{/if}
 					{#each cells as c, i (i)}
 						{#if c}
 							<button
@@ -723,6 +730,13 @@
 	}
 	.cell { width: 13px; height: 13px; border-radius: 3px; border: 0; padding: 0; cursor: pointer; }
 	.cell.blank { visibility: hidden; }
+	.grid.cal, .grid.fit { width: 100%; grid-auto-columns: auto; }
+	.grid.cal { grid-auto-flow: row; grid-template-columns: repeat(7, 1fr); grid-template-rows: none; gap: 6px; max-width: 20rem; }
+	.grid.fit { grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(7, auto); gap: 4px; max-width: calc(var(--cols) * 28px); }
+	.grid.cal .cell, .grid.fit .cell { width: 100%; height: auto; aspect-ratio: 1; }
+	.grid.cal .cell { border-radius: 7px; }
+	.grid.fit .cell { border-radius: 4px; }
+	.dow { text-align: center; font-size: 0.7rem; font-weight: 700; color: var(--muted); }
 	.cell.sel { outline: 2px solid var(--text); outline-offset: 1px; }
 	.pill {
 		margin-top: 0.5rem; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);

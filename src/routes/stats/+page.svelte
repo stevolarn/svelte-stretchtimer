@@ -251,7 +251,11 @@
 	{#if sessions.length === 0}
 		<p class="muted small">Session history starts from this update.</p>
 	{:else}
-		<p class="small">This week <strong>{formatDuration(totals.week)}</strong> · This month <strong>{formatDuration(totals.month)}</strong> · All time <strong>{formatDuration(totals.all)}</strong></p>
+		<div class="time-stats">
+			<div><strong>{formatDuration(totals.week)}</strong><span>this week</span></div>
+			<div><strong>{formatDuration(totals.month)}</strong><span>this month</span></div>
+			<div><strong>{formatDuration(totals.all)}</strong><span>all time</span></div>
+		</div>
 	{/if}
 </section>
 
@@ -261,9 +265,11 @@
 		<ul class="session-list">
 			{#each recent as s (s.at)}
 				<li>
-					<strong>{s.name}</strong>
-					{#if s.gentle}<span class="session-tag">gentle</span>{/if}
-					{#if s.partial}<span class="session-tag">ended early</span>{/if}
+					<div class="session-name">
+						<strong>{s.name}</strong>
+						{#if s.gentle}<span class="session-tag">gentle</span>{/if}
+						{#if s.partial}<span class="session-tag">ended early</span>{/if}
+					</div>
 					<span class="muted small">{sessionWhen(s.at)} · {formatDuration(s.seconds)}</span>
 				</li>
 			{/each}
@@ -719,10 +725,38 @@
 		gap: 0.6rem;
 	}
 	.session-list li {
+		display: grid;
+		gap: 0.1rem;
+	}
+	.session-list li + li {
+		padding-top: 0.6rem;
+		border-top: 1px solid var(--border);
+	}
+	.session-name {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		gap: 0.2rem 0.5rem;
+	}
+	.time-stats {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		text-align: center;
+	}
+	.time-stats div {
+		display: flex;
+		flex-direction: column;
+	}
+	.time-stats div + div {
+		border-left: 1px solid var(--border);
+	}
+	.time-stats strong {
+		font-size: 1.25rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.time-stats span {
+		font-size: 0.8rem;
+		color: var(--muted);
 	}
 	.session-tag {
 		font-size: 0.7rem;

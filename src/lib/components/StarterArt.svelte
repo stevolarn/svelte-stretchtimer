@@ -104,5 +104,10 @@
 		--ill-band: #ffe08a;
 		--ill-weight: #fff;
 		--ill-shadow: rgba(0, 0, 0, 0.12);
+		--ill-skin-far: color-mix(in srgb, #fff 72%, var(--tile));
+		--ill-line: color-mix(in srgb, var(--tile) 70%, #000);
+		--ill-sole: #fff;
+		--ill-prop: rgba(255, 255, 255, 0.4);
+		--ill-mat-edge: rgba(255, 255, 255, 0.3);
 	}
 </style>

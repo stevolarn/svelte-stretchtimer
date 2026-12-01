@@ -154,8 +154,12 @@
 	}
 
 	.points li {
-		margin-top: 0.4rem;
-		line-height: 1.5;
+		margin-top: 0.45rem;
+		font-size: 0.95rem;
+		line-height: 1.55;
+	}
+	.points li::marker {
+		color: var(--accent);
 	}
 
 	.lesson {

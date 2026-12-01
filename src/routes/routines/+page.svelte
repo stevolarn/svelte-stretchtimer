@@ -276,7 +276,8 @@
 					{/if}
 					{#if r.stretches.length > 0}
 						<span class="routine-thumbs" aria-hidden="true">
-							{#each r.stretches.slice(0, 5) as s (s.id)}
+							<!-- Five fit beside the play button; with more, the fifth slot becomes the "+N" count. -->
+							{#each r.stretches.slice(0, r.stretches.length > 5 ? 4 : 5) as s (s.id)}
 								<span class="routine-thumb">
 									{#if s.photoId}
 										<PhotoThumb photoId={s.photoId} size={44} />
@@ -286,7 +287,7 @@
 								</span>
 							{/each}
 							{#if r.stretches.length > 5}
-								<span class="routine-thumb more">+{r.stretches.length - 5}</span>
+								<span class="routine-thumb more">+{r.stretches.length - 4}</span>
 							{/if}
 						</span>
 					{:else}

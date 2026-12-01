@@ -209,15 +209,19 @@
 	svg.pickable {
 		cursor: pointer;
 	}
+	/* tinted from the text colour so the figure stands off the sheet in light and dark */
+	.figure {
+		--map-body: color-mix(in srgb, var(--text) 11%, var(--surface));
+	}
 	.figure > * {
-		fill: var(--surface-2);
-		stroke: var(--surface-2);
+		fill: var(--map-body);
+		stroke: var(--map-body);
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
 	.figure > path,
 	.figure > ellipse {
-		stroke: var(--border);
+		stroke: color-mix(in srgb, var(--text) 20%, var(--surface));
 		stroke-width: 0.6;
 	}
 	.side-label {
@@ -226,7 +230,7 @@
 		fill: var(--muted);
 	}
 	.spot {
-		fill: var(--border);
+		fill: color-mix(in srgb, var(--text) 30%, var(--surface));
 		stroke: none;
 	}
 	.spot.marked {

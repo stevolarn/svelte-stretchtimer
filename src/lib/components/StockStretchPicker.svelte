@@ -454,7 +454,7 @@
 		{/snippet}
 			<div class="preview-content">
 				<div class="preview-illustration-box">
-					<StretchIllustration iconKey={previewStock.iconKey} size={220} rounded={16} />
+					<StretchIllustration iconKey={previewStock.iconKey} size="min(100%, 19rem)" rounded={16} />
 				</div>
 
 				<div class="preview-meta-row">
