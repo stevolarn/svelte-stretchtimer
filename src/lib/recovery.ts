@@ -81,7 +81,10 @@ export function daysPractised(completedDates: string[], days = 30, today: string
 }
 
 export interface ProgressReady {
+	/** days played at the current dose (or in the last two weeks, before doses were tracked) */
 	plays: number;
+	/** counted since the dose last changed, rather than over the last two weeks */
+	atDose?: boolean;
 	/** highest pain score after a full play (pain route only) */
 	worst: number;
 	/** decided from "how did that feel?" answers rather than pain scores */
@@ -89,40 +92,80 @@ export interface ProgressReady {
 }
 
 /** Full (not gentle, not ended early) plays of a routine since `from` that were rated, oldest first. */
+/**
+ * Whether something logged on `date` (at ms `at`) falls inside a window starting `from`. On the day
+ * the dose changed, only what came after the change counts: earlier plays were at the old dose.
+ */
+function inDoseWindow(r: Routine, from: string, date: string, at?: number): boolean {
+	if (date < from) return false;
+	if (date === r.doseSince && from === r.doseSince && r.doseAt) return at !== undefined && at > r.doseAt;
+	return true;
+}
+
 function ratedPlays(r: Routine, sessions: SessionEntry[], from: string, today: string): SessionEntry[] {
 	return sessions
-		.filter((s) => s.routineId === r.id && s.feel && !s.gentle && !s.partial && s.date >= from && s.date <= today)
+		.filter((s) => s.routineId === r.id && s.feel && !s.gentle && !s.partial && inDoseWindow(r, from, s.date, s.at) && s.date <= today)
 		.sort((a, b) => a.at - b.at);
 }
 
+/** Default for how many days at one dose, with little pain, before a step up is suggested. */
+export const PROGRESS_AFTER_DEFAULT = 6;
+/** Pain up to this after a full play counts as "little pain" (the green zone). */
+const LOW_PAIN = 3;
+
+/** Distinct days a routine was played in full (not gentle, not ended early) from `from` to `today`. */
+export function playDays(r: Routine, sessions: SessionEntry[], from: string, today: string = todayKey()): number {
+	const days = new Set<string>();
+	const logged = new Set<string>();
+	for (const s of sessions) {
+		if (s.routineId !== r.id || s.date < from || s.date > today) continue;
+		logged.add(s.date);
+		if (!inDoseWindow(r, from, s.date, s.at)) continue;
+		if (!s.gentle && !s.partial) days.add(s.date);
+	}
+	// Plays from before session logging, or restored without their sessions.
+	for (const d of r.completions ?? []) if (inDoseWindow(r, from, d) && d <= today && !logged.has(d)) days.add(d);
+	return days.size;
+}
+
+/** Where "at this dose" starts: when the dose last changed, looking back six weeks at most. */
+export function doseWindowStart(r: Routine, today: string = todayKey()): string {
+	const floor = addDays(today, -41);
+	return r.doseSince && r.doseSince > floor ? r.doseSince : floor;
+}
+
 /**
- * Suggest progressing a routine after a calm fortnight. With pain scores: played on six
- * or more days, at least three scores after full (not gentle) plays all 3 or under.
- * Without them: the last three rated full plays all felt easy (and none hard).
- * Either way, no worse mornings and no pain above 3 after a full play.
- * The choice is the user's; this only decides when to ask.
+ * Suggest a step up once a routine has been played on `after` (default 6) days at its current
+ * dose with little pain: no score above 3 after a full play, no play rated hard, and no worse
+ * mornings in the last two weeks. Three easy-rated plays on two or more days also count.
+ * Quiet for a fortnight after the prompt is answered. The choice is the user's; this only
+ * decides when to ask.
  */
 export function readyToProgress(
 	r: Routine,
 	log: PainEntry[],
 	checks: MorningCheck[],
 	today: string = todayKey(),
-	sessions: SessionEntry[] = []
+	sessions: SessionEntry[] = [],
+	after: number = PROGRESS_AFTER_DEFAULT
 ): ProgressReady | null {
-	const from = addDays(today, -13);
-	if (r.progressAnswered && r.progressAnswered >= from) return null;
-	if (checks.some((c) => c.date >= from && c.verdict === 'worse')) return null;
-	const plays = new Set((r.completions ?? []).filter((d) => d >= from)).size;
-	const scores = log.filter((p) => p.routineId === r.id && !p.gentle && p.date >= from).map((p) => p.score);
+	const fortnight = addDays(today, -13);
+	if (r.progressAnswered && r.progressAnswered >= fortnight) return null;
+	if (checks.some((c) => c.date >= fortnight && c.verdict === 'worse')) return null;
+	const atDose = !!r.doseSince;
+	const from = atDose ? doseWindowStart(r, today) : fortnight;
+	const scores = log.filter((p) => p.routineId === r.id && !p.gentle && inDoseWindow(r, from, p.date, p.at) && p.date <= today).map((p) => p.score);
 	const worst = scores.length ? Math.max(...scores) : 0;
-	if (worst > 3) return null;
-	if (plays >= 6 && scores.length >= 3) return { plays, worst };
+	if (worst > LOW_PAIN) return null;
 	const rated = ratedPlays(r, sessions, from, today);
+	if (rated.some((s) => s.feel === 'hard')) return null;
+	const plays = playDays(r, sessions, from, today);
+	if (plays >= Math.max(2, Math.round(after))) return { plays, worst, ...(atDose && { atDose }) };
 	const lastThree = rated.slice(-3);
 	// Easy on at least two different days, so one keen afternoon doesn't count as a trend.
 	const easyDays = new Set(lastThree.map((s) => s.date)).size;
-	if (lastThree.length === 3 && easyDays >= 2 && lastThree.every((s) => s.feel === 'easy') && !rated.some((s) => s.feel === 'hard')) {
-		return { plays: Math.max(plays, lastThree.length), worst, byFeel: true };
+	if (lastThree.length === 3 && easyDays >= 2 && lastThree.every((s) => s.feel === 'easy')) {
+		return { plays: Math.max(plays, lastThree.length), worst, byFeel: true, ...(atDose && { atDose }) };
 	}
 	return null;
 }

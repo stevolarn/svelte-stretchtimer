@@ -87,6 +87,14 @@ export interface Routine {
 	history?: RoutineChange[];
 	/** 'rehab' = the rehab plan's routine; its moves are re-picked when an area changes stage */
 	managed?: 'rehab';
+	/** fingerprint of the current doses (holds, reps, sets, loads), to notice any change however it's made */
+	doseKey?: string;
+	/** 'YYYY-MM-DD' the doses last changed: sessions since then are "at this dose" */
+	doseSince?: string;
+	/** ms the dose last changed, so plays earlier that same day count toward the old dose */
+	doseAt?: number;
+	/** the last few doses before this one, so changing straight back (same day) restores their count */
+	prevDoses?: { key: string; since?: string; at?: number }[];
 }
 
 export interface RoutineChange {
@@ -295,8 +303,10 @@ export interface Settings {
 	morningCheck: boolean;
 	/** card when pain rises week on week */
 	painAlerts: boolean;
-	/** "Ready to progress?" prompt in the routine editor */
+	/** "Ready to progress?" prompt in the routine editor and after a session */
 	progressPrompts: boolean;
+	/** days played at the same dose, with little pain, before a step up is suggested (default 6) */
+	progressAfter?: number;
 	/** last week's summary card on Home */
 	weeklyReview: boolean;
 	/** fortnightly "how are everyday tasks?" check-in (PSFS) on Home */

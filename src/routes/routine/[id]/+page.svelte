@@ -17,9 +17,10 @@
 		settings,
 		skipProgress,
 		stepUpRoutine,
+		adjustDose,
 		stretchFromStock
 	} from '$lib/stores.svelte';
-	import { easeRoutine, needsEasing, progressRoutine, readyToProgress } from '$lib/recovery';
+	import { doseWindowStart, easeRoutine, needsEasing, playDays, progressRoutine, readyToProgress, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
 	import { buildTimeline, clampMoveSets, clampRepSeconds, clampReps, durationText, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { uid } from '$lib/util';
@@ -342,9 +343,31 @@
 	// Switched-off tracking doesn't count, so old scores or mornings can't trigger or block it.
 	const progress = $derived(
 		routine && routine.managed !== 'rehab' && settings.progressPrompts
-			? readyToProgress(routine, settings.painTracking ? painLog : [], settings.morningCheck ? morningChecks : [], todayKey(), sessions)
+			? readyToProgress(
+					routine,
+					settings.painTracking ? painLog : [],
+					settings.morningCheck ? morningChecks : [],
+					todayKey(),
+					sessions,
+					settings.progressAfter ?? PROGRESS_AFTER_DEFAULT
+				)
 			: null
 	);
+	/** Days played since the dose last changed, shown beside the quick Easier / Harder buttons. */
+	const daysAtDose = $derived(routine?.doseSince ? playDays(routine, sessions, doseWindowStart(routine)) : null);
+
+	function quickDose(dir: 'up' | 'down'): void {
+		if (!routine) return;
+		const result = adjustDose(routine.id, dir);
+		previewing = false;
+		if (result && result.changes.length === 0) {
+			showToast(
+				dir === 'up'
+					? result.tips[0] ?? 'Already at the top: add a set, or swap a move for a harder one.'
+					: 'Already at its lightest. Try the gentle version for a few days.'
+			);
+		}
+	}
 	/** What "Step up" would change, shown before it's applied. */
 	const stepPlan = $derived(progress && routine ? progressRoutine(routine) : null);
 	let previewing = $state(false);
@@ -501,7 +524,7 @@
 				{#if progress.byFeel}
 					Your last three plays felt easy, with no hard ones in the last two weeks.
 				{:else}
-					Played on {progress.plays} days in the last two weeks, pain no higher than {progress.worst}/10 and no worse mornings.
+					Played on {progress.plays} days {progress.atDose ? 'at this dose' : 'in the last two weeks'}, pain no higher than {progress.worst}/10 and no worse mornings.
 				{/if}
 				Change one thing at a time, then see how the next morning feels.
 			</p>
@@ -534,6 +557,21 @@
 				{/if}
 			</div>
 		</section>
+	{/if}
+
+	{#if routine.managed !== 'rehab' && routine.stretches.length > 0}
+		<div class="card dose-row">
+			<div class="dose-text">
+				<span class="set-label">Dose</span>
+				<span class="muted small"
+					>{daysAtDose === null ? 'Step every move at once' : `${daysAtDose} ${daysAtDose === 1 ? 'day' : 'days'} at this dose`}</span
+				>
+			</div>
+			<div class="dose-buttons">
+				<button class="btn small" type="button" aria-label="Make the routine easier: about a quarter less" onclick={() => quickDose('down')}>− Easier</button>
+				<button class="btn small" type="button" aria-label="Make the routine harder: holds 5 seconds longer, 2 more reps" onclick={() => quickDose('up')}>Harder ＋</button>
+			</div>
+		</div>
 	{/if}
 
 	<div class="spread list-heading">
@@ -988,6 +1026,10 @@
 		gap: 0.7rem;
 		padding-bottom: 0.9rem;
 	}
+	.dose-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+	.dose-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+	.dose-text .set-label { font-weight: 600; }
+	.dose-buttons { display: flex; gap: 0.4rem; }
 	.progress-card {
 		margin-bottom: 1.2rem;
 		border-left: 4px solid #2fa86b;

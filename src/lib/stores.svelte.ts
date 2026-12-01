@@ -99,8 +99,49 @@ export function addDraftRoutine(routine: Routine): void {
 	routines.push(routine);
 }
 
+/** What counts as "the dose": sets, and each move's hold or reps, sets and load. */
+function doseFingerprint(r: Routine): string {
+	const moves = r.stretches.map((s) => [s.id, s.mode === 'reps' ? `${clampReps(s.reps)}r` : `${s.durationSeconds}s`, s.sets ?? 1, s.load ?? ''].join(':'));
+	// Sorted, so reordering moves isn't a dose change.
+	return [r.sets ?? 1, ...moves.sort()].join('|');
+}
+
+/**
+ * Note when each routine's dose last changed, however it changed (step up, ease off, the editor,
+ * a rehab stage). A routine seen for the first time dates from its last logged change or creation.
+ */
+function trackDoses(list: Routine[]): void {
+	const today = todayKey();
+	for (const r of list) {
+		const key = doseFingerprint(r);
+		if (r.doseKey === key) continue;
+		if (r.doseKey === undefined) {
+			// No record yet: count from the last logged change or creation, but no further back than
+			// the fortnight the old prompt looked at (editor changes were never logged).
+			const last = r.history?.at(-1)?.date ?? '';
+			const created = todayKey(new Date(r.createdAt || Date.now()));
+			r.doseSince ??= [last, created, addDays(today, -13)].sort().at(-1);
+		} else {
+			const stack = r.prevDoses ?? [];
+			const back = r.doseSince === today ? stack.findLastIndex((d) => d.key === key) : -1;
+			if (back >= 0) {
+				// Changed and changed straight back today (nudges in the editor, an Undo): not a new dose.
+				r.doseSince = stack[back].since;
+				r.doseAt = stack[back].at;
+				r.prevDoses = stack.slice(0, back);
+			} else {
+				r.prevDoses = [...stack, { key: r.doseKey, since: r.doseSince, at: r.doseAt }].slice(-5);
+				r.doseSince = today;
+				r.doseAt = Date.now();
+			}
+		}
+		r.doseKey = key;
+	}
+}
+
 export function saveAll(): void {
 	const kept = persistedRoutines();
+	trackDoses(kept);
 	saveRoutines(kept);
 	saveSettings(settings);
 	saveStreak(streak);
@@ -961,6 +1002,49 @@ export function addRoutineSet(id: string): void {
 	saveAll();
 }
 
+/**
+ * Quick dose change from the editor: 'up' is the usual small step (holds +5s, reps +2),
+ * 'down' about a quarter less. Applied at once with an Undo toast; returns what changed.
+ * Undo only applies while the routine is as the change left it, so later edits are never lost.
+ */
+export function adjustDose(id: string, dir: 'up' | 'down', onUndo?: () => void): DoseChange | null {
+	const r = getRoutine(id);
+	if (!r) return null;
+	const before = {
+		stretches: r.stretches.map((s) => ({ ...s })),
+		sets: r.sets,
+		history: r.history ? [...r.history] : undefined,
+		progressAnswered: r.progressAnswered,
+		easeAnswered: r.easeAnswered
+	};
+	const result = dir === 'up' ? stepUpRoutine(id) : easeOffRoutine(id);
+	if (!result) return null;
+	if (result.changes.length === 0) {
+		// Nothing to change, so don't leave the prompts answered.
+		r.progressAnswered = before.progressAnswered;
+		r.easeAnswered = before.easeAnswered;
+		saveAll();
+		return result;
+	}
+	const count = result.changes.length;
+	const after = JSON.stringify([r.stretches, r.sets]);
+	showToast(`${dir === 'up' ? 'Harder' : 'Easier'}: ${result.changes.length === 1 ? result.changes[0] : `${count} changes`}`, {
+		action: 'Undo',
+		onAction: () => {
+			const now = getRoutine(id);
+			if (!now) return;
+			if (JSON.stringify([now.stretches, now.sets]) !== after) {
+				showToast('The routine has changed since, so that wasn’t undone. Use Easier or Harder instead.');
+				return;
+			}
+			Object.assign(now, before);
+			saveAll();
+			onUndo?.();
+		}
+	});
+	return result;
+}
+
 /** Answer "ready to progress?" with "not yet". */
 export function skipProgress(id: string): void {
 	const r = getRoutine(id);
@@ -1074,6 +1158,10 @@ export async function duplicateRoutine(id: string): Promise<Routine> {
 		// a copy starts its own dose history and prompts, and isn't the rehab plan's routine
 		history: undefined,
 		managed: undefined,
+		doseKey: undefined,
+		doseSince: undefined,
+		doseAt: undefined,
+		prevDoses: undefined,
 		easeAnswered: undefined,
 		progressAnswered: undefined,
 		createdAt: Date.now()
@@ -1836,7 +1924,7 @@ export function seedTestRoutines(): void {
 }
 
 
-if (typeof window !== 'undefined' && migrateSchedules()) saveAll();
+if (typeof window !== 'undefined' && (migrateSchedules() || persistedRoutines().some((r) => r.doseKey === undefined))) saveAll();
 
 /* ------------------------------- Rehab plan ------------------------------- */
 

@@ -46,6 +46,7 @@
 	import { pwa } from '$lib/pwa.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import Stepper from '$lib/components/Stepper.svelte';
+	import { PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { showToast } from '$lib/toast.svelte';
 	import { disableReminder, enableReminder, reminderSupport } from '$lib/reminders';
@@ -231,7 +232,7 @@
 		{ key: 'painTracking', label: 'Pain scores', hint: 'Ask for a 0–10 score after routines, and chart it on Streak' },
 		{ key: 'morningCheck', label: 'Morning check', hint: 'Better, same or worse, the day after a routine' },
 		{ key: 'painAlerts', label: 'Rising-pain alerts', hint: 'A card on Home when pain climbs week on week' },
-		{ key: 'progressPrompts', label: 'Ready to progress?', hint: 'Suggest a step up after a calm fortnight on a routine' },
+		{ key: 'progressPrompts', label: 'Ready to progress?', hint: 'Suggest a step up after a run of low-pain days at the same holds and reps' },
 		{ key: 'weeklyReview', label: 'Weekly review', hint: 'Last week’s summary on Home each Monday' },
 		{ key: 'functionChecks', label: 'Task check-ins', hint: 'Every two weeks, rate a few everyday tasks your pain makes hard' }
 	];
@@ -390,6 +391,20 @@
 			<div class="set-row">
 				<Toggle bind:checked={settings[f.key]} onchange={saveAll} label={f.label} hint={f.hint} />
 			</div>
+			{#if f.key === 'progressPrompts' && settings.progressPrompts}
+				<div class="set-row">
+					<span class="set-label">Suggest after</span>
+					<Stepper
+						bind:value={() => settings.progressAfter ?? PROGRESS_AFTER_DEFAULT, (v) => (settings.progressAfter = v)}
+						min={3}
+						max={14}
+						step={1}
+						label="Days at the same dose before suggesting a step up"
+						format={(v) => `${v} days`}
+						onchange={saveAll}
+					/>
+				</div>
+			{/if}
 		{/each}
 	</div>
 </section>

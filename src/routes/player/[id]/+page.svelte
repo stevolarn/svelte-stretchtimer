@@ -21,8 +21,12 @@
 		togglePause
 	} from '$lib/player.svelte';
 	import {
+		adjustDose,
 		gentleVersion,
 		getRoutine,
+		morningChecks,
+		sessions,
+		skipProgress,
 		logPain,
 		setSessionFeel,
 		painLog,
@@ -38,7 +42,7 @@
 	import { buildTimeline, durationText, stretchDurationLabel, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { currentStreak } from '$lib/streak';
-	import { painZone, zoneAdvice } from '$lib/recovery';
+	import { painZone, progressRoutine, readyToProgress, zoneAdvice, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
 	import { clearResume, getPhotoData, type ResumeState } from '$lib/storage';
 	import ProgressRing from '$lib/components/ProgressRing.svelte';
 	import StretchIllustration from '$lib/components/StretchIllustration.svelte';
@@ -87,6 +91,41 @@
 		undoLastPain();
 		painScore = null;
 		painAreas = [];
+	}
+
+	/** "Ready to step up?" on the finish screen, once this dose has been calm for long enough. */
+	let stepAnswered = $state(false);
+	$effect(() => {
+		if (player.status !== 'finished') stepAnswered = false;
+	});
+	const stepOffer = $derived.by(() => {
+		if (player.status !== 'finished' || stepAnswered || !settings.progressPrompts) return null;
+		if (isMicro || isFocus || player.partial || gentle || player.loggedAt === null) return null;
+		if (!saved || saved.managed === 'rehab' || feel === 'hard') return null;
+		const ready = readyToProgress(
+			saved,
+			settings.painTracking ? painLog : [],
+			settings.morningCheck ? morningChecks : [],
+			todayKey(),
+			sessions,
+			settings.progressAfter ?? PROGRESS_AFTER_DEFAULT
+		);
+		if (!ready) return null;
+		const plan = progressRoutine(saved);
+		if (plan.changes.length === 0) return null;
+		const preview = plan.changes.slice(0, 2).join('; ') + (plan.changes.length > 2 ? ` (+${plan.changes.length - 2} more)` : '');
+		const why = ready.byFeel
+			? 'It’s been feeling easy lately.'
+			: `${ready.plays} days ${ready.atDose ? 'at this dose' : 'in the last two weeks'}${settings.painTracking ? `, pain no higher than ${ready.worst}/10` : ''}.`;
+		return { why, preview };
+	});
+	function stepUp(): void {
+		stepAnswered = true;
+		if (player.routineId) adjustDose(player.routineId, 'up', () => (stepAnswered = false));
+	}
+	function notYet(): void {
+		stepAnswered = true;
+		if (player.routineId) skipProgress(player.routineId);
 	}
 
 	/** "How did that feel?" on the finish screen; feeds the step-up and ease-off suggestions. */
@@ -706,6 +745,16 @@
 					{/if}
 				</div>
 			{/if}
+			{#if stepOffer}
+				<div class="step-offer" role="group" aria-labelledby="step-q">
+					<span id="step-q" class="small"><strong>Ready to step up?</strong> <span class="muted">{stepOffer.why}</span></span>
+					<span class="small muted">Next time: {stepOffer.preview}</span>
+					<div class="step-actions">
+						<button class="btn small primary" onclick={stepUp}>Step up</button>
+						<button class="btn small ghost" onclick={notYet}>Not yet</button>
+					</div>
+				</div>
+			{/if}
 			{#if painDetail}
 				<PainEntryEditor
 					entry={painDetail}
@@ -831,6 +880,19 @@
 	}
 
 	/* ---------- pain check-in ---------- */
+	.step-offer {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.35rem;
+		width: min(100%, 360px);
+		margin: 0 0 0.75rem;
+		text-align: center;
+	}
+	.step-actions {
+		display: flex;
+		gap: 0.5rem;
+	}
 	.pain-check {
 		display: flex;
 		flex-direction: column;
