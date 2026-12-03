@@ -60,12 +60,7 @@ export function beepTick(secondsLeft: number): void {
 	beep({ freq: secondsLeft <= 1 ? 1245 : 880, duration: 0.07, type: 'square', gain: 0.07 });
 }
 
-/** Quiet rep-boundary tick: softer and lower than the countdown tick. */
-export function beepRep(): void {
-	beep({ freq: 520, duration: 0.05, type: 'sine', gain: 0.05 });
-}
-
-/** Metronome click: an accented click as a rep starts, a lower one at the turnaround. */
+/** Rep click: an accented click as a rep's up phase starts, a lower one as the down phase starts. */
 export function beepMetronome(accent: boolean): void {
 	beep({ freq: accent ? 1320 : 740, duration: 0.03, type: 'triangle', gain: accent ? 0.09 : 0.07 });
 }
@@ -101,8 +96,7 @@ export function playCue(kind: 'start' | 'side' | 'tick' | 'rep' | 'metronome' | 
 	if (kind === 'start') beepStart();
 	else if (kind === 'side') beepSideSwitch();
 	else if (kind === 'tick') beepTick(3);
-	else if (kind === 'rep') beepRep();
-	else if (kind === 'metronome') {
+	else if (kind === 'rep' || kind === 'metronome') {
 		beepMetronome(true);
 		setTimeout(() => beepMetronome(false), 600);
 	}

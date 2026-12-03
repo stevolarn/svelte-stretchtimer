@@ -11,8 +11,10 @@ export interface Stretch {
 	mode?: 'hold' | 'reps';
 	/** reps mode: number of reps (1-50) */
 	reps?: number;
-	/** reps mode: seconds per rep, i.e. tempo (1-20) */
+	/** reps mode: seconds per rep, i.e. tempo (1-20); the up and down phases together */
 	repSeconds?: number;
+	/** reps mode: seconds of the up (lifting) phase; the rest of repSeconds is the down phase. Unset = even split */
+	upSeconds?: number;
 	/** free-text load, e.g. 'red band' or '1 kg' (reps or holds) */
 	load?: string;
 	/** sets of this move done back to back, with the routine's break between them; 1 (default) to 10 */
@@ -257,9 +259,9 @@ export interface Settings {
 	beepStart: boolean;
 	beepSideSwitch: boolean;
 	beepCountdown: boolean;
-	/** soft tick at each rep boundary on rep-based exercises */
+	/** rep beeps: a high click as each rep's up phase starts and a lower click as the down phase starts */
 	beepReps: boolean;
-	/** rep metronome: a click as each rep starts and a lower click at the turnaround (halfway); off by default */
+	/** legacy rep metronome toggle; up/down clicks are now part of beepReps */
 	metronome: boolean;
 	beepFinish: boolean;
 	/** spoken cues (move name, switch sides, rest, every fifth rep); off by default */
@@ -403,6 +405,8 @@ export interface Segment {
 	reps?: number;
 	/** reps segments: seconds per rep */
 	repSeconds?: number;
+	/** reps segments: seconds of each rep's up phase (the rest is the down phase) */
+	upSeconds?: number;
 	/** 1-based set of this move when the move has its own sets */
 	moveSet?: number;
 	moveSets?: number;

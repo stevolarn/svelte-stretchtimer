@@ -21,7 +21,7 @@
 		stretchFromStock
 	} from '$lib/stores.svelte';
 	import { doseWindowStart, easeRoutine, needsEasing, playDays, progressRoutine, readyToProgress, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
-	import { buildTimeline, clampMoveSets, clampRepSeconds, clampReps, durationText, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
+	import { buildTimeline, clampMoveSets, clampRepSeconds, clampReps, durationText, repPhaseWhole, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { uid } from '$lib/util';
 	import { showToast } from '$lib/toast.svelte';
@@ -120,8 +120,13 @@
 		saveAll();
 	}
 
-	function setRepSeconds(s: Stretch, value: number): void {
-		s.repSeconds = value;
+	/** Set the up or down seconds of each rep; the rep's total tempo is up + down. */
+	function setRepPhase(s: Stretch, phase: 'up' | 'down', value: number): void {
+		const cur = repPhaseWhole(s);
+		const up = phase === 'up' ? value : cur.up;
+		const down = phase === 'down' ? value : cur.down;
+		s.upSeconds = up;
+		s.repSeconds = up + down;
 		syncRepDuration(s);
 		saveAll();
 	}
@@ -887,15 +892,31 @@
 
 				<div class="option-row sheet-duration">
 					<div class="option-copy">
-						<span class="option-title">Seconds per rep</span>
-						<span class="muted small">Tempo for each rep</span>
+						<span class="option-title">Up</span>
+						<span class="muted small">Seconds lifting, beep as it starts</span>
 					</div>
 					<Stepper
-						bind:value={() => clampRepSeconds(s.repSeconds), (v) => setRepSeconds(s, v)}
+						bind:value={() => repPhaseWhole(s).up, (v) => setRepPhase(s, 'up', v)}
 						min={1}
-						max={20}
+						max={10}
 						step={1}
-						label="Seconds per rep"
+						label="Seconds up"
+						suffix="s"
+					/>
+				</div>
+
+				<div class="option-row sheet-duration">
+					<div class="option-copy">
+						<span class="option-title">Down</span>
+						<span class="muted small">Seconds lowering, beep as it starts</span>
+					</div>
+					<Stepper
+						bind:value={() => repPhaseWhole(s).down, (v) => setRepPhase(s, 'down', v)}
+						min={1}
+						max={10}
+						step={1}
+						label="Seconds down"
+						suffix="s"
 					/>
 				</div>
 

@@ -60,6 +60,48 @@ export function clampRepSeconds(value: number | undefined): number {
 	return clampSeconds(value ?? 3, 1, 20);
 }
 
+/** Up (lifting) and down (lowering) seconds of one rep; without a valid upSeconds the rep splits evenly. */
+export function repPhaseSeconds(stretch: { repSeconds?: number; upSeconds?: number }): { up: number; down: number } {
+	const total = clampRepSeconds(stretch.repSeconds);
+	const up = stretch.upSeconds;
+	if (typeof up === 'number' && Number.isFinite(up) && up > 0 && up < total) return { up, down: total - up };
+	return { up: total / 2, down: total / 2 };
+}
+
+/** Whole-second up/down for the editor's steppers (each 1-10). */
+export function repPhaseWhole(stretch: { repSeconds?: number; upSeconds?: number }): { up: number; down: number } {
+	const total = clampRepSeconds(stretch.repSeconds);
+	const { up } = repPhaseSeconds(stretch);
+	const wholeUp = Math.min(10, Math.max(1, Math.floor(up)));
+	return { up: wholeUp, down: Math.min(10, Math.max(1, total - wholeUp)) };
+}
+
+export interface RepPosition {
+	/** rep in progress, 1-based */
+	rep: number;
+	phase: 'up' | 'down';
+	/** phases started so far minus one: 0 = rep 1 up, 1 = rep 1 down, 2 = rep 2 up, ... */
+	half: number;
+	/** length of the current phase */
+	phaseSeconds: number;
+	/** seconds left in the current phase */
+	phaseRemaining: number;
+}
+
+/** Where `elapsed` seconds into a reps segment falls: which rep, up or down, and time left in that phase. */
+export function repPosition(seg: Segment, elapsed: number): RepPosition | null {
+	if (!seg.reps || !seg.repSeconds) return null;
+	const total = seg.repSeconds;
+	const up = seg.upSeconds && seg.upSeconds > 0 && seg.upSeconds < total ? seg.upSeconds : total / 2;
+	const t = Math.max(0, elapsed);
+	const rep = Math.min(seg.reps, Math.floor(t / total) + 1);
+	const within = Math.min(total, t - (rep - 1) * total);
+	const isUp = within < up;
+	const phaseSeconds = isUp ? up : total - up;
+	const phaseRemaining = Math.max(0, isUp ? up - within : total - within);
+	return { rep, phase: isUp ? 'up' : 'down', half: (rep - 1) * 2 + (isUp ? 0 : 1), phaseSeconds, phaseRemaining };
+}
+
 /** Sets of a single move (per-move sets, separate from routine.sets). */
 export function clampMoveSets(value: number | undefined): number {
 	return clampSeconds(value ?? 1, 1, 10);
@@ -80,6 +122,7 @@ function stretchSegment(stretch: Routine['stretches'][number], side: Segment['si
 	if (stretch.mode === 'reps') {
 		seg.reps = clampReps(stretch.reps);
 		seg.repSeconds = clampRepSeconds(stretch.repSeconds);
+		seg.upSeconds = repPhaseSeconds(stretch).up;
 	}
 	return seg;
 }
@@ -120,6 +163,15 @@ function buildSet(routine: Routine, settings: Settings, breakSecs: number): Segm
 	return segments;
 }
 
+/** Tempo of one rep: "2s↑ 3s↓" once up/down are set, else the plain seconds per rep ("3s"). */
+export function repTempoText(stretch: { repSeconds?: number; upSeconds?: number }): string {
+	const total = clampRepSeconds(stretch.repSeconds);
+	const { up, down } = repPhaseSeconds(stretch);
+	if (up === total / 2 && stretch.upSeconds === undefined) return `${total}s`;
+	const n = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
+	return `${n(up)}s↑ ${n(down)}s↓`;
+}
+
 export function timelineTotal(segments: Segment[]): number {
 	return segments.reduce((sum, s) => sum + s.seconds, 0);
 }
@@ -128,7 +180,7 @@ export function timelineTotal(segments: Segment[]): number {
 export function stretchDurationLabel(stretch: Routine['stretches'][number]): string {
 	const time =
 		stretch.mode === 'reps'
-			? `${clampReps(stretch.reps)} reps · ${clampRepSeconds(stretch.repSeconds)}s`
+			? `${clampReps(stretch.reps)} reps · ${repTempoText(stretch)}`
 			: durationText(stretch.durationSeconds);
 	const sets = clampMoveSets(stretch.sets);
 	const dose = sets > 1 ? `${sets} × ${time}` : time;

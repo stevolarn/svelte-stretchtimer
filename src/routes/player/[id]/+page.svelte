@@ -39,7 +39,7 @@
 		streak,
 		undoLastPain
 	} from '$lib/stores.svelte';
-	import { buildTimeline, durationText, stretchDurationLabel, timelineTotal } from '$lib/timeline';
+	import { buildTimeline, durationText, repPosition, stretchDurationLabel, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { currentStreak } from '$lib/streak';
 	import { painZone, progressRoutine, readyToProgress, zoneAdvice, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
@@ -148,7 +148,15 @@
 	const nextSegment = $derived(player.segments[player.index + 1] ?? null);
 	/** The move the description and details sheet are about: during a rest, the one coming up. */
 	const cueSeg = $derived(segment?.kind === 'break' ? nextSegment : segment);
-	const fraction = $derived(segment && segment.seconds > 0 ? player.remaining / segment.seconds : 0);
+	/** Reps: the rep and up/down phase in progress, so the ring times each phase. */
+	const repPos = $derived(segment ? repPosition(segment, player.elapsed) : null);
+	const fraction = $derived(
+		repPos && repPos.phaseSeconds > 0
+			? repPos.phaseRemaining / repPos.phaseSeconds
+			: segment && segment.seconds > 0
+				? player.remaining / segment.seconds
+				: 0
+	);
 	/** Equipment/load for the stretch on screen (or the one coming up, during a rest). */
 	const loadLabel = $derived.by(() => {
 		const s = segment?.kind === 'break' ? nextSegment?.stretch : segment?.stretch;
@@ -560,10 +568,10 @@
 				<div class="stage-timer" aria-live="off">
 					<ProgressRing progress={fraction} size={150} stroke={10}>
 						<div class="ring-center">
-							{#if segment.reps}
-								<span class="ring-kicker">Rep</span>
-								<span class="ring-num ring-rep">{player.rep}<span class="ring-rep-total"> / {segment.reps}</span></span>
-								<span class="ring-unit">{player.status === 'paused' ? 'Paused' : `${secondsLeft >= 60 ? formatSeconds(secondsLeft) : secondsLeft + 's'} left`}</span>
+							{#if segment.reps && repPos}
+								<span class="ring-kicker ring-phase" class:is-down={repPos.phase === 'down'}>{repPos.phase === 'up' ? '▲ Up' : '▼ Down'}</span>
+								<span class="ring-num">{Math.max(1, Math.ceil(repPos.phaseRemaining - 1e-6))}</span>
+								<span class="ring-unit">{player.status === 'paused' ? 'Paused' : `Rep ${repPos.rep} / ${segment.reps}`}</span>
 							{:else}
 								<span class="ring-num">{secondsLeft >= 60 ? formatSeconds(secondsLeft) : secondsLeft}</span>
 								<span class="ring-unit">{player.status === 'paused' ? 'Paused' : secondsLeft >= 60 ? 'min' : 'sec'}</span>
@@ -1276,12 +1284,10 @@
 		text-transform: uppercase;
 		color: var(--muted);
 	}
-	.ring-rep {
-		font-size: 2.9rem;
+	.ring-phase {
+		color: var(--accent);
 	}
-	.ring-rep-total {
-		font-size: 1.3rem;
-		letter-spacing: 0;
+	.ring-phase.is-down {
 		color: var(--muted);
 	}
 	.ring-unit {

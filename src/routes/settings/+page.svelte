@@ -241,8 +241,7 @@
 		{ key: 'beepStart', cue: 'start', label: 'Stretch starts', hint: 'A beep as each stretch begins' },
 		{ key: 'beepSideSwitch', cue: 'side', label: 'Switch sides', hint: 'A double beep when it’s time to swap' },
 		{ key: 'beepCountdown', cue: 'tick', label: 'Countdown', hint: 'Ticks in the last 3 seconds' },
-		{ key: 'beepReps', cue: 'rep', label: 'Reps', hint: 'Soft tick on each rep' },
-		{ key: 'metronome', cue: 'metronome', label: 'Rep metronome', hint: 'A click as each rep starts and a lower click at the turnaround' },
+		{ key: 'beepReps', cue: 'rep', label: 'Reps up and down', hint: 'A high click as each rep goes up and a lower click as it comes down' },
 		{ key: 'beepFinish', cue: 'finish', label: 'Routine complete', hint: 'A short fanfare at the end' }
 	] as const;
 

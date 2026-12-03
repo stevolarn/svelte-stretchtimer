@@ -1,8 +1,8 @@
 import type { Routine, Segment, SessionEntry, Settings } from './types.ts';
 import { clearResume, loadResume, saveResume, type ResumeState } from './storage.ts';
 import { musclesFor, routineMuscles } from './muscles.ts';
-import { beepFinish, beepMetronome, beepRep, beepSideSwitch, beepStart, beepTick, speak, stopSpeaking, vibrate } from './audio.ts';
-import { buildTimeline } from './timeline.ts';
+import { beepFinish, beepMetronome, beepSideSwitch, beepStart, beepTick, speak, stopSpeaking, vibrate } from './audio.ts';
+import { buildTimeline, repPosition } from './timeline.ts';
 import { creditToday, logSession, recordCompletion } from './stores.svelte.ts';
 import { formatSeconds } from './time.ts';
 import { maybeRemindBackup } from './backup.ts';
@@ -50,7 +50,7 @@ let endAt = 0;
 let lastTick = 0;
 /** last rep announced on the current reps segment (0 when not a reps segment) */
 let lastRep = 0;
-/** last half-rep (0 = first lift, 1 = first lower, ...) the metronome clicked on */
+/** last rep phase (0 = rep 1 up, 1 = rep 1 down, ...) clicked on */
 let lastHalf = 0;
 let finished = false;
 let gentleRun = false;
@@ -136,8 +136,8 @@ function enterSegment(index: number, settings: Settings, silent = false): void {
 	} else if (seg.kind === 'stretch') {
 		if (settings.beepStart) beepStart();
 	}
-	// Without a start/side beep, the metronome marks rep 1 itself.
-	if (seg.reps && settings.metronome && !(seg.side === 'right' ? settings.beepSideSwitch : settings.beepStart)) beepMetronome(true);
+	// Without a start/side beep, the up click marks rep 1 itself.
+	if (seg.reps && repBeeps(settings) && !(seg.side === 'right' ? settings.beepSideSwitch : settings.beepStart)) beepMetronome(true);
 	if (settings.voiceCues) speak(spokenCue(seg));
 	if (settings.vibrate) vibrate(seg.kind === 'break' ? 60 : [80, 60, 80]);
 	updateTitle();
@@ -154,16 +154,19 @@ function spokenCue(seg: Segment): string {
 	return seg.reps ? `${name}${side}, ${seg.reps} reps` : `${name}${side}`;
 }
 
-/** The rep in progress (1-based) after `elapsed` seconds of a reps segment. */
-function repAt(seg: Segment, elapsed: number): number {
-	if (!seg.reps || !seg.repSeconds) return 0;
-	return Math.min(seg.reps, Math.floor(elapsed / seg.repSeconds) + 1);
+/** Up/down clicks on reps. */
+function repBeeps(settings: Settings | null): boolean {
+	return !!settings?.beepReps;
 }
 
-/** Half-reps completed after `elapsed` seconds: even = lifting phase of a rep, odd = lowering. */
+/** The rep in progress (1-based) after `elapsed` seconds of a reps segment. */
+function repAt(seg: Segment, elapsed: number): number {
+	return repPosition(seg, elapsed)?.rep ?? 0;
+}
+
+/** Rep phases started after `elapsed` seconds, minus one: even = up phase of a rep, odd = down. */
 function halfAt(seg: Segment, elapsed: number): number {
-	if (!seg.reps || !seg.repSeconds) return 0;
-	return Math.min(seg.reps * 2 - 1, Math.floor(elapsed / (seg.repSeconds / 2)));
+	return repPosition(seg, elapsed)?.half ?? 0;
 }
 
 function tick(): void {
@@ -175,24 +178,21 @@ function tick(): void {
 	player.remaining = (remainingRealMs / 1000) * speed;
 	player.elapsed = Math.max(0, player.segments[player.index].seconds - player.remaining);
 
-	// Rep counter: tick softly as each new rep begins (rep 1 is covered by the start beep).
+	// Reps: a high click as each up phase starts and a lower one as each down phase starts
+	// (rep 1's up is covered by the start beep).
 	const seg = player.segments[player.index];
-	if (seg.reps && seg.repSeconds) {
-		const rep = repAt(seg, player.elapsed);
-		if (rep !== lastRep) {
-			const advanced = rep > lastRep;
-			lastRep = rep;
-			player.rep = rep;
-			// With the metronome on, its accented click marks the rep start instead.
-			if (advanced && rep > 1 && settingsSnapshot?.beepReps && !settingsSnapshot?.metronome) beepRep();
-			if (advanced && rep % 5 === 0 && settingsSnapshot?.voiceCues) speak(String(rep));
+	const pos = repPosition(seg, player.elapsed);
+	if (pos) {
+		if (pos.rep !== lastRep) {
+			const advanced = pos.rep > lastRep;
+			lastRep = pos.rep;
+			player.rep = pos.rep;
+			if (advanced && pos.rep % 5 === 0 && settingsSnapshot?.voiceCues) speak(String(pos.rep));
 		}
-		// Metronome: click at each rep start (rep 1 is covered by the start beep) and a lower click at the turnaround.
-		const half = halfAt(seg, player.elapsed);
-		if (half !== lastHalf) {
-			const advanced = half > lastHalf;
-			lastHalf = half;
-			if (advanced && settingsSnapshot?.metronome) beepMetronome(half % 2 === 0);
+		if (pos.half !== lastHalf) {
+			const advanced = pos.half > lastHalf;
+			lastHalf = pos.half;
+			if (advanced && repBeeps(settingsSnapshot)) beepMetronome(pos.phase === 'up');
 		}
 	}
 
