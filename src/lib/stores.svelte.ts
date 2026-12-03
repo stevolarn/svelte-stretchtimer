@@ -1726,6 +1726,7 @@ export async function importBackup(raw: string): Promise<{
 			if (typeof item.reps === 'number' && Number.isFinite(item.reps)) stretch.reps = clampReps(item.reps);
 			if (typeof item.repSeconds === 'number' && Number.isFinite(item.repSeconds)) stretch.repSeconds = clampRepSeconds(item.repSeconds);
 			if (typeof item.upSeconds === 'number' && Number.isFinite(item.upSeconds) && item.upSeconds > 0) stretch.upSeconds = Math.min(10, item.upSeconds);
+			if (typeof item.restAfter === 'number' && Number.isFinite(item.restAfter) && item.restAfter > 0) stretch.restAfter = Math.min(600, Math.max(5, Math.round(item.restAfter)));
 			if (Array.isArray(item.muscles)) stretch.muscles = item.muscles.filter(isMuscle);
 			if (typeof item.load === 'string' && item.load.trim()) stretch.load = item.load.trim().slice(0, 60).trimEnd();
 			if (typeof item.sets === 'number' && Number.isFinite(item.sets) && item.sets > 1) stretch.sets = clampMoveSets(item.sets);

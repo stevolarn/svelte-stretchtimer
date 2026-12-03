@@ -17,6 +17,8 @@ export interface Stretch {
 	upSeconds?: number;
 	/** free-text load, e.g. 'red band' or '1 kg' (reps or holds) */
 	load?: string;
+	/** a manual rest (seconds) after this move, played in place of the automatic break; unset/0 = none */
+	restAfter?: number;
 	/** sets of this move done back to back, with the routine's break between them; 1 (default) to 10 */
 	sets?: number;
 	/** key into the IndexedDB photo store, null when no photo */

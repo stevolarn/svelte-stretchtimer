@@ -21,7 +21,7 @@
 		stretchFromStock
 	} from '$lib/stores.svelte';
 	import { doseWindowStart, easeRoutine, needsEasing, playDays, progressRoutine, readyToProgress, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
-	import { buildTimeline, clampMoveSets, clampRepSeconds, clampReps, durationText, repPhaseWhole, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
+	import { buildTimeline, clampMoveSets, clampRepSeconds, clampReps, clampRest, durationText, repPhaseWhole, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { uid } from '$lib/util';
 	import { showToast } from '$lib/toast.svelte';
@@ -209,6 +209,12 @@
 		saveAll();
 		editingId = copy.id;
 		showToast('Stretch duplicated');
+	}
+
+	/** Set (or clear, with 0) the manual rest after a move. */
+	function setRest(s: Stretch, seconds: number): void {
+		s.restAfter = seconds > 0 ? clampRest(seconds) : undefined;
+		saveAll();
 	}
 
 	function moveItem(from: number, to: number): void {
@@ -627,6 +633,26 @@
 						<span class="chevron" aria-hidden="true">›</span>
 					</button>
 				</li>
+				{#if i < routine.stretches.length - 1 || (routine.sets ?? 1) > 1}
+					<li class="rest-slot">
+						{#if clampRest(s.restAfter) > 0}
+							<div class="rest-row">
+								<span class="rest-label">☕ Rest{i === routine.stretches.length - 1 ? ' between sets' : ''}</span>
+								<Stepper
+									bind:value={() => clampRest(s.restAfter), (v) => setRest(s, v)}
+									min={5}
+									max={600}
+									step={5}
+									label="Rest"
+									format={durationText}
+								/>
+								<button class="rest-remove" type="button" aria-label="Remove rest" onclick={() => setRest(s, 0)}>✕</button>
+							</div>
+						{:else}
+							<button class="rest-add" type="button" onclick={() => setRest(s, 30)}>＋ Rest</button>
+						{/if}
+					</li>
+				{/if}
 			{/each}
 		</ol>
 		<button class="btn add-btn" onclick={() => (showPicker = true)}>＋ Add stretch</button>
@@ -1281,6 +1307,54 @@
 		line-height: 1.25;
 	}
 
+	.rest-slot {
+		display: flex;
+		justify-content: center;
+		margin: -0.25rem 0;
+	}
+	.rest-add {
+		padding: 0.15rem 0.7rem;
+		border: 1px dashed var(--border);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 0.75rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.rest-add:hover {
+		color: var(--accent);
+		border-color: var(--accent);
+	}
+	.rest-row {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		width: 100%;
+		padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+		border: 1px dashed var(--border);
+		border-radius: 12px;
+		background: var(--surface-2);
+	}
+	.rest-label {
+		flex: 1;
+		font-size: 0.85rem;
+		font-weight: 700;
+	}
+	.rest-remove {
+		width: 2rem;
+		height: 2rem;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		cursor: pointer;
+	}
+	.rest-remove:hover {
+		color: var(--danger);
+	}
 	.add-btn {
 		width: 100%;
 		margin: 0.6rem 0 1.2rem;

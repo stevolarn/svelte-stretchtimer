@@ -29,14 +29,16 @@ export function buildTimeline(routine: Routine, settings: Settings): Segment[] {
 	}
 	if (totalSets === 1) return [...segments, ...set];
 
+	// A manual rest after the last move stands in for the break between sets.
+	const lastRest = clampRest(routine.stretches[routine.stretches.length - 1]?.restAfter);
 	for (let n = 1; n <= totalSets; n++) {
-		if (n > 1 && settings.breaksEnabled && breakSecs > 0 && set.length > 0) {
+		if (n > 1 && set.length > 0 && (lastRest > 0 || (settings.breaksEnabled && breakSecs > 0))) {
 			segments.push({
 				kind: 'break',
 				stretch: null,
 				side: null,
-				seconds: breakSecs,
-				label: 'Break',
+				seconds: lastRest > 0 ? lastRest : breakSecs,
+				label: lastRest > 0 ? 'Rest' : 'Break',
 				set: n,
 				totalSets
 			});
@@ -44,6 +46,12 @@ export function buildTimeline(routine: Routine, settings: Settings): Segment[] {
 		for (const seg of set) segments.push({ ...seg, set: n, totalSets });
 	}
 	return segments;
+}
+
+/** A move's manual rest after it: 0 (none) or 5-600 seconds. */
+export function clampRest(value: number | undefined): number {
+	if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;
+	return clampSeconds(value, 5, 600);
 }
 
 /** Seconds one side of a stretch lasts: holds use durationSeconds, reps use reps x seconds-per-rep. */
@@ -150,7 +158,11 @@ function buildSet(routine: Routine, settings: Settings, breakSecs: number): Segm
 				segments.push(stretchSegment(stretch, 'right', n, moveSets));
 			}
 		}
-		if (settings.breaksEnabled && i < last && breakSecs > 0) {
+		const rest = clampRest(stretch.restAfter);
+		if (rest > 0 && i < last) {
+			// A manual rest replaces the automatic break after this move.
+			segments.push({ kind: 'break', stretch: null, side: null, seconds: rest, label: 'Rest' });
+		} else if (settings.breaksEnabled && i < last && breakSecs > 0) {
 			segments.push({
 				kind: 'break',
 				stretch: null,
