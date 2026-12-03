@@ -3,11 +3,14 @@
 		progress = 1,
 		size = 280,
 		stroke = 16,
+		reverse = false,
 		children
 	}: {
 		progress?: number;
 		size?: number;
 		stroke?: number;
+		/** fill anticlockwise instead of clockwise */
+		reverse?: boolean;
 		children?: import('svelte').Snippet;
 	} = $props();
 
@@ -18,7 +21,7 @@
 </script>
 
 <div class="ring-wrap" style="--size: {size}px">
-	<svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} class="ring">
+	<svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} class="ring" class:reverse>
 		<circle class="ring-bg" cx={size / 2} cy={size / 2} r={r} stroke-width={stroke} fill="none" />
 		<circle
 			class="ring-fg"
@@ -47,6 +50,9 @@
 	.ring {
 		display: block;
 		transform: scale(1);
+	}
+	.ring.reverse {
+		transform: scaleX(-1);
 	}
 	.ring-bg {
 		stroke: var(--ring-bg);

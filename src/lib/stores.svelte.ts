@@ -1,4 +1,4 @@
-import type { RehabArea, RehabAreaState, RehabPlan, RehabStage, ProgressCheck, AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, Routine, SessionEntry, SessionFeel, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
+import type { RehabArea, RehabAreaState, RehabPlan, RehabStage, ProgressCheck, AppGoal, Flare, FunctionCheck, MorningCheck, PainArea, PainEntry, RepeatGroup, Routine, SessionEntry, SessionFeel, RoutineChange, Settings, StockStretch, Stretch, StreakState, StorageSnapshot } from './types.ts';
 import { showToast } from './toast.svelte.ts';
 import {
 	deletePhotoData,
@@ -35,7 +35,8 @@ import { areaLabel, isRehabArea, newAreaState, planStretches, stageName } from '
 import { routineEquipment, type Equipment } from './stockTags.ts';
 import { BASIC_EQUIPMENT } from './focus.ts';
 import { stockStretches } from './stockStretches.ts';
-import { clampMoveSets, clampReps, clampRepSeconds } from './timeline.ts';
+import { clampMoveSets, clampReps, clampRepSeconds, clampRest, clampRounds } from './timeline.ts';
+import { normalizeGroups } from './groups.ts';
 import { isMuscle } from './muscles.ts';
 import { autoSaveToFileHandle, isFileAutoBackupConnected } from './backup.ts';
 import { syncReminderState } from './reminders.ts';
@@ -959,6 +960,26 @@ export function logMorningCheck(verdict: MorningCheck['verdict']): void {
 	saveMorningChecks(morningChecks);
 }
 
+/** Repeat blocks from an imported routine; members whose group didn't survive go back to single moves. */
+function importGroups(routine: Routine, raw: unknown): void {
+	const groups: RepeatGroup[] = [];
+	if (Array.isArray(raw)) {
+		for (const g of raw) {
+			if (!isRecord(g) || typeof g.id !== 'string' || typeof g.rounds !== 'number' || !Number.isFinite(g.rounds)) continue;
+			const group: RepeatGroup = { id: g.id, rounds: clampRounds(g.rounds) };
+			const rest = clampRest(typeof g.restBetween === 'number' ? g.restBetween : undefined);
+			if (rest > 0) group.restBetween = rest;
+			groups.push(group);
+		}
+	}
+	const ids = new Set(groups.map((g) => g.id));
+	for (const s of routine.stretches) if (s.groupId && !ids.has(s.groupId)) delete s.groupId;
+	if (groups.length) {
+		routine.groups = groups;
+		normalizeGroups(routine);
+	}
+}
+
 export function addRoutine(routine: Routine): void {
 	routines.push(routine);
 	saveAll();
@@ -1727,6 +1748,7 @@ export async function importBackup(raw: string): Promise<{
 			if (typeof item.repSeconds === 'number' && Number.isFinite(item.repSeconds)) stretch.repSeconds = clampRepSeconds(item.repSeconds);
 			if (typeof item.upSeconds === 'number' && Number.isFinite(item.upSeconds) && item.upSeconds > 0) stretch.upSeconds = Math.min(10, item.upSeconds);
 			if (typeof item.restAfter === 'number' && Number.isFinite(item.restAfter) && item.restAfter > 0) stretch.restAfter = Math.min(600, Math.max(5, Math.round(item.restAfter)));
+			if (typeof item.groupId === 'string') stretch.groupId = item.groupId;
 			if (Array.isArray(item.muscles)) stretch.muscles = item.muscles.filter(isMuscle);
 			if (typeof item.load === 'string' && item.load.trim()) stretch.load = item.load.trim().slice(0, 60).trimEnd();
 			if (typeof item.sets === 'number' && Number.isFinite(item.sets) && item.sets > 1) stretch.sets = clampMoveSets(item.sets);
@@ -1743,6 +1765,7 @@ export async function importBackup(raw: string): Promise<{
 			skipped += 1;
 			continue;
 		}
+		importGroups(routine, candidate.groups);
 		routines.push(routine);
 		claimed.add(routine.id);
 		if (typeof candidate.id === 'string') idMap.set(candidate.id, routine.id);

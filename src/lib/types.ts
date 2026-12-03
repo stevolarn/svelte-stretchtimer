@@ -71,6 +71,8 @@ export interface RepeatGroup {
 	id: string;
 	/** times the block plays, 2-20 */
 	rounds: number;
+	/** rest between rounds (5-600 s), played instead of the last move's rest or break; 0/absent = off */
+	restBetween?: number;
 }
 
 export interface Routine {

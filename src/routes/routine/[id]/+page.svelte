@@ -27,7 +27,7 @@
 	import { uid } from '$lib/util';
 	import { showToast } from '$lib/toast.svelte';
 	import { swapToVariant, variantOf } from '$lib/variants';
-	import { type Stretch, type StockStretch } from '$lib/types';
+	import { type RepeatGroup, type Segment, type Stretch, type StockStretch } from '$lib/types';
 	import Stepper from '$lib/components/Stepper.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import { formatTime, frequencyLabel, scheduleLabel } from '$lib/frequency';
@@ -41,7 +41,27 @@
 	import { muscleLabels, muscleList, musclesFor, type Muscle } from '$lib/muscles';
 
 	const routine = $derived(getRoutine(page.params.id ?? '') ?? null);
-	const total = $derived(routine ? timelineTotal(buildTimeline(routine, settings)) : 0);
+	const timeline = $derived(routine ? buildTimeline(routine, settings) : []);
+	const total = $derived(timelineTotal(timeline));
+	let showTimeline = $state(false);
+	/** Each segment with the clock time it starts at, for the timeline preview. */
+	const timelineRows = $derived.by(() => {
+		let at = 0;
+		return timeline.map((seg) => {
+			const row = { seg, at };
+			at += seg.seconds;
+			return row;
+		});
+	});
+
+	function segmentNote(seg: Segment): string {
+		const parts: string[] = [];
+		if (seg.side) parts.push(seg.side === 'left' ? 'Left' : 'Right');
+		if (seg.reps) parts.push(`${seg.reps} reps`);
+		if (seg.moveSets && seg.moveSets > 1) parts.push(`set ${seg.moveSet}/${seg.moveSets}`);
+		if (seg.rounds && seg.rounds > 1) parts.push(`round ${seg.round}/${seg.rounds}`);
+		return parts.join(' · ');
+	}
 
 	$effect(() => {
 		if (routine && routine.breakSeconds === undefined) {
@@ -49,6 +69,46 @@
 			saveAll();
 		}
 	});
+
+	/** Edit history: snapshots of the routine before each change (rapid changes, like stepper taps, count as one). */
+	let history = $state<string[]>([]);
+	let lastSnap: string | null = null;
+	let lastId: string | null = null;
+	let lastPushAt = 0;
+	let restoring = false;
+	$effect(() => {
+		if (!routine) return;
+		const snap = JSON.stringify(routine);
+		if (routine.id !== lastId) {
+			lastId = routine.id;
+			lastSnap = snap;
+			history = [];
+			return;
+		}
+		if (snap === lastSnap) return;
+		if (restoring) {
+			restoring = false;
+		} else if (lastSnap !== null && Date.now() - lastPushAt > 800) {
+			history = [...history.slice(-49), lastSnap];
+			lastPushAt = Date.now();
+		} else {
+			lastPushAt = Date.now();
+		}
+		lastSnap = snap;
+	});
+
+	function undoEdit(): void {
+		if (!routine || history.length === 0) return;
+		const data = JSON.parse(history[history.length - 1]) as Record<string, unknown>;
+		history = history.slice(0, -1);
+		restoring = true;
+		lastPushAt = 0;
+		const target = routine as unknown as Record<string, unknown>;
+		for (const key of Object.keys(target)) if (!(key in data)) delete target[key];
+		Object.assign(target, data);
+		if (editingId && !routine.stretches.some((s) => s.id === editingId)) editingId = null;
+		saveAll();
+	}
 
 	let editingId = $state<string | null>(null);
 	const editing = $derived(routine?.stretches.find((s) => s.id === editingId) ?? null);
@@ -239,6 +299,13 @@
 	function removeRepeat(id: string): void {
 		if (!routine) return;
 		ungroup(routine, id);
+		saveAll();
+	}
+
+	function setRoundRest(group: RepeatGroup, v: number): void {
+		const rest = clampRest(v);
+		if (rest > 0) group.restBetween = rest;
+		else delete group.restBetween;
 		saveAll();
 	}
 
@@ -605,9 +672,33 @@
 		placeholder="Name this routine"
 		aria-label="Routine name"
 	/>
-	<p class="summary muted">
-		<strong>{formatSeconds(total)}</strong> total · {routine.stretches.length} stretch{routine.stretches.length === 1 ? '' : 'es'}
-	</p>
+	<div class="summary-row">
+		<p class="summary muted">
+			<strong>{formatSeconds(total)}</strong> total · {routine.stretches.length} stretch{routine.stretches.length === 1 ? '' : 'es'}
+		</p>
+		{#if timeline.length > 0}
+			<button class="btn small" type="button" aria-expanded={showTimeline} onclick={() => (showTimeline = !showTimeline)}>
+				{showTimeline ? 'Hide' : 'Timeline'}
+			</button>
+		{/if}
+		<button class="btn small" type="button" disabled={history.length === 0} onclick={undoEdit} title="Undo last edit">↶ Undo</button>
+	</div>
+	{#if showTimeline && timeline.length > 0}
+		<ol class="card timeline-list" aria-label="Timeline">
+			{#each timelineRows as { seg, at }, k (k)}
+				<li class:is-break={seg.kind === 'break'}>
+					<span class="tl-at">{formatSeconds(at)}</span>
+					<span class="tl-name">
+						{#if seg.totalSets && seg.totalSets > 1 && (k === 0 || timelineRows[k - 1].seg.set !== seg.set)}<span class="tl-set">Set {seg.set} of {seg.totalSets}</span>{/if}
+						{seg.kind === 'break' ? (seg.intro ? 'Get ready' : seg.label) : seg.label}
+						{#if seg.kind === 'stretch' && segmentNote(seg)}<span class="muted small"> · {segmentNote(seg)}</span>{/if}
+					</span>
+					<span class="tl-dur">{durationText(seg.seconds)}</span>
+				</li>
+			{/each}
+			<li class="tl-end"><span class="tl-at">{formatSeconds(total)}</span><span class="tl-name">Done</span></li>
+		</ol>
+	{/if}
 	{#if routine.stretches.length > 0}
 		<div class="muscle-summary">
 			<span class="muted small">Muscles worked</span>
@@ -736,6 +827,17 @@
 							onchange={saveAll}
 						/>
 						<button class="group-remove" type="button" onclick={() => removeRepeat(group.id)}>Ungroup</button>
+						<div class="group-rest">
+							<span class="muted small">Rest between rounds</span>
+							<Stepper
+								bind:value={() => clampRest(group.restBetween), (v) => setRoundRest(group, v)}
+								min={0}
+								max={600}
+								step={5}
+								label="Rest between rounds"
+								format={(v) => (v > 0 ? durationText(v) : 'Off')}
+							/>
+						</div>
 					</li>
 				{/if}
 				<li
@@ -1215,9 +1317,59 @@
 		background: var(--surface);
 	}
 
-	.summary {
+	.summary-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		margin: 0.1rem 0 0.9rem;
+	}
+	.summary {
+		flex: 1;
+		margin: 0;
 		font-size: 0.92rem;
+	}
+	.timeline-list {
+		list-style: none;
+		margin: -0.3rem 0 1rem;
+		padding: 0.4rem 0.8rem;
+		max-height: 50vh;
+		overflow-y: auto;
+		font-size: 0.88rem;
+	}
+	.timeline-list li {
+		display: flex;
+		align-items: baseline;
+		gap: 0.6rem;
+		padding: 0.3rem 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.timeline-list li:last-child {
+		border-bottom: 0;
+	}
+	.timeline-list .is-break,
+	.timeline-list .tl-end {
+		color: var(--muted);
+	}
+	.tl-at {
+		min-width: 2.8rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.tl-name {
+		flex: 1;
+		min-width: 0;
+	}
+	.is-break .tl-name {
+		font-style: italic;
+	}
+	.tl-set {
+		display: block;
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--accent);
+	}
+	.tl-dur {
+		font-variant-numeric: tabular-nums;
 	}
 	.summary strong {
 		color: var(--text);
@@ -1486,6 +1638,16 @@
 		padding: 0.2rem 0 0.2rem 0.75rem;
 		border-left: 3px solid var(--accent);
 		border-top-right-radius: 12px;
+	}
+	.group-head {
+		flex-wrap: wrap;
+	}
+	.group-rest {
+		flex-basis: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
 	}
 	.group-title {
 		flex: 1;

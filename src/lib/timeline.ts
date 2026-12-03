@@ -140,14 +140,22 @@ export function clampRounds(value: number | undefined): number {
 }
 
 /** The routine's moves as consecutive blocks: a repeat block's members with its rounds, or a single move played once. */
-export function routineBlocks(routine: Routine): { stretches: Routine['stretches']; rounds: number; groupId?: string }[] {
-	const groups = new Map((routine.groups ?? []).map((g) => [g.id, clampRounds(g.rounds)]));
-	const blocks: { stretches: Routine['stretches']; rounds: number; groupId?: string }[] = [];
+export function routineBlocks(
+	routine: Routine
+): { stretches: Routine['stretches']; rounds: number; groupId?: string; restBetween: number }[] {
+	const groups = new Map((routine.groups ?? []).map((g) => [g.id, g]));
+	const blocks: { stretches: Routine['stretches']; rounds: number; groupId?: string; restBetween: number }[] = [];
 	for (const stretch of routine.stretches) {
-		const gid = stretch.groupId && groups.has(stretch.groupId) ? stretch.groupId : undefined;
+		const group = stretch.groupId ? groups.get(stretch.groupId) : undefined;
 		const prev = blocks[blocks.length - 1];
-		if (gid && prev?.groupId === gid) prev.stretches.push(stretch);
-		else blocks.push({ stretches: [stretch], rounds: gid ? groups.get(gid)! : 1, groupId: gid });
+		if (group && prev?.groupId === group.id) prev.stretches.push(stretch);
+		else
+			blocks.push({
+				stretches: [stretch],
+				rounds: group ? clampRounds(group.rounds) : 1,
+				groupId: group?.id,
+				restBetween: group ? clampRest(group.restBetween) : 0
+			});
 	}
 	return blocks;
 }
@@ -189,9 +197,13 @@ function buildSet(routine: Routine, settings: Settings, breakSecs: number): Segm
 						if (segments[k].kind === 'stretch') Object.assign(segments[k], { round, rounds: block.rounds });
 					}
 				}
-				// Rest after every move except the very last one of the routine.
-				const lastOfRoutine = b === blocks.length - 1 && round === block.rounds && j === block.stretches.length - 1;
-				if (!lastOfRoutine) pushRestAfter(stretch);
+				// Rest after every move except the very last one of the routine; a block's rest between rounds
+				// stands in for its last move's rest.
+				const lastOfRound = j === block.stretches.length - 1;
+				const lastOfRoutine = b === blocks.length - 1 && round === block.rounds && lastOfRound;
+				if (lastOfRound && round < block.rounds && block.restBetween > 0) {
+					segments.push({ kind: 'break', stretch: null, side: null, seconds: block.restBetween, label: 'Rest' });
+				} else if (!lastOfRoutine) pushRestAfter(stretch);
 			});
 		}
 	});

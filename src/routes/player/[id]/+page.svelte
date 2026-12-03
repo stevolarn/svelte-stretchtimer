@@ -572,7 +572,7 @@
 				{/if}
 
 				<div class="stage-timer" aria-live="off">
-					<ProgressRing progress={fraction} size={150} stroke={10}>
+					<ProgressRing progress={fraction} size={150} stroke={10} reverse={!!(segment.reps && repPos)}>
 						<div class="ring-center">
 							{#if segment.reps && repPos}
 								<span class="ring-kicker ring-phase" class:is-down={repPos.phase === 'down'}>{repPos.phase === 'up' ? '▲ Up' : '▼ Down'}</span>
