@@ -1149,16 +1149,16 @@
 
 			<div class="option-row sheet-duration">
 				<div class="option-copy">
-					<span class="option-title">Sets</span>
-					<span class="muted small">Break between each</span>
+					<span class="option-title">Number of sets</span>
+					<span class="muted small">How many times you do this move in a row</span>
 				</div>
 				<Stepper
 					bind:value={() => clampMoveSets(s.sets), (v) => setMoveSets(s, v)}
 					min={1}
 					max={10}
 					step={1}
-					label="Sets"
-					suffix=""
+					label="Number of sets"
+					format={(v) => `${v}×`}
 				/>
 			</div>
 
