@@ -151,8 +151,11 @@
 	/** Reps: the rep and up/down phase in progress, so the ring times each phase. */
 	const repPos = $derived(segment ? repPosition(segment, player.elapsed) : null);
 	const fraction = $derived(
+		// Reps: the ring fills on the way up and empties on the way down.
 		repPos && repPos.phaseSeconds > 0
-			? repPos.phaseRemaining / repPos.phaseSeconds
+			? repPos.phase === 'up'
+				? 1 - repPos.phaseRemaining / repPos.phaseSeconds
+				: repPos.phaseRemaining / repPos.phaseSeconds
 			: segment && segment.seconds > 0
 				? player.remaining / segment.seconds
 				: 0
