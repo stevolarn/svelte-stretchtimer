@@ -21,7 +21,8 @@
 		stretchFromStock
 	} from '$lib/stores.svelte';
 	import { doseWindowStart, easeRoutine, needsEasing, playDays, progressRoutine, readyToProgress, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
-	import { buildTimeline, clampMoveSets, clampRepSeconds, clampReps, clampRest, durationText, repPhaseWhole, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
+	import { normalizeGroups, groupMoves, ungroup } from '$lib/groups';
+	import { buildTimeline, clampMoveSets, clampRounds, clampRepSeconds, clampReps, clampRest, durationText, repPhaseWhole, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { uid } from '$lib/util';
 	import { showToast } from '$lib/toast.svelte';
@@ -55,6 +56,9 @@
 	let showPicker = $state(false);
 	let editingPhotoUrl = $state<string | null>(null);
 
+	/** Picking moves for a new repeat block. */
+	let selecting = $state(false);
+	let selected = $state<string[]>([]);
 	let dragIndex = $state<number | null>(null);
 	let overIndex = $state<number | null>(null);
 
@@ -144,6 +148,7 @@
 	function deleteStretch(index: number): void {
 		if (!routine) return;
 		const [removed] = routine.stretches.splice(index, 1);
+		normalizeGroups(routine);
 		saveAll();
 		if (editingId === removed.id) editingId = null;
 		const routineId = routine.id;
@@ -155,6 +160,8 @@
 				const target = getRoutine(routineId)?.stretches;
 				if (!target) return;
 				target.splice(Math.min(index, target.length), 0, removed);
+				const r = getRoutine(routineId);
+				if (r) normalizeGroups(r, Math.min(index, target.length - 1));
 				saveAll();
 			},
 			onExpire: () => {
@@ -211,6 +218,34 @@
 		showToast('Stretch duplicated');
 	}
 
+	function toggleSelected(id: string): void {
+		selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+	}
+
+	function startSelecting(): void {
+		selected = [];
+		selecting = true;
+	}
+
+	function makeRepeat(): void {
+		if (!routine || selected.length === 0) return;
+		groupMoves(routine, selected, 2);
+		selecting = false;
+		selected = [];
+		saveAll();
+		showToast('Repeat added: set how many rounds');
+	}
+
+	function removeRepeat(id: string): void {
+		if (!routine) return;
+		ungroup(routine, id);
+		saveAll();
+	}
+
+	function groupOf(id: string | undefined) {
+		return id ? routine?.groups?.find((g) => g.id === id) : undefined;
+	}
+
 	/** Set (or clear, with 0) the manual rest after a move. */
 	function setRest(s: Stretch, seconds: number): void {
 		s.restAfter = seconds > 0 ? clampRest(seconds) : undefined;
@@ -221,6 +256,7 @@
 		if (!routine || from === to || to < 0 || to >= routine.stretches.length) return;
 		const [item] = routine.stretches.splice(from, 1);
 		routine.stretches.splice(to, 0, item);
+		normalizeGroups(routine, to);
 		saveAll();
 	}
 
@@ -607,8 +643,27 @@
 	{:else}
 		<ol class="st-list" bind:this={listEl}>
 			{#each routine.stretches as s, i (s.id)}
+				{@const group = groupOf(s.groupId)}
+				{#if group && routine.stretches[i - 1]?.groupId !== group.id}
+					<li class="group-head">
+						<span class="group-title">🔁 Repeat</span>
+						<Stepper
+							bind:value={() => clampRounds(group.rounds), (v) => (group.rounds = v)}
+							min={2}
+							max={20}
+							step={1}
+							label="Rounds"
+							format={(v) => `${v}×`}
+							onchange={saveAll}
+						/>
+						<button class="group-remove" type="button" onclick={() => removeRepeat(group.id)}>Ungroup</button>
+					</li>
+				{/if}
 				<li
 					class="card st-item"
+					class:in-group={!!group}
+					class:group-end={!!group && routine.stretches[i + 1]?.groupId !== group.id}
+					class:selected={selecting && selected.includes(s.id)}
 					class:over={dragIndex !== null && overIndex === i && dragIndex !== i}
 					class:dragging={dragIndex === i}
 				>
@@ -624,17 +679,25 @@
 						onpointercancel={handlePointerCancel}
 						onkeydown={(e) => handleHandleKey(e, i)}>⠿</span
 					>
-					<button class="st-body" onclick={() => (editingId = s.id)}>
+					<button
+						class="st-body"
+						aria-pressed={selecting ? selected.includes(s.id) : undefined}
+						onclick={() => (selecting ? toggleSelected(s.id) : (editingId = s.id))}
+					>
 						<PhotoThumb photoId={s.photoId} iconKey={s.iconKey} name={s.name} size={56} rounded={10} />
 						<span class="st-copy">
 							<span class="st-name">{s.name || 'Untitled stretch'}</span>
 							<span class="st-meta muted small">{stretchDurationLabel(s)}{muscleText(s)}</span>
 						</span>
-						<span class="chevron" aria-hidden="true">›</span>
+						{#if selecting}
+							<span class="select-mark" aria-hidden="true">{selected.includes(s.id) ? '✓' : ''}</span>
+						{:else}
+							<span class="chevron" aria-hidden="true">›</span>
+						{/if}
 					</button>
 				</li>
-				{#if i < routine.stretches.length - 1 || (routine.sets ?? 1) > 1}
-					<li class="rest-slot">
+				{#if !selecting && (i < routine.stretches.length - 1 || (routine.sets ?? 1) > 1 || (group && group.rounds > 1))}
+					<li class="rest-slot" class:in-group={!!group}>
 						{#if clampRest(s.restAfter) > 0}
 							<div class="rest-row">
 								<span class="rest-label">☕ Rest{i === routine.stretches.length - 1 ? ' between sets' : ''}</span>
@@ -655,7 +718,22 @@
 				{/if}
 			{/each}
 		</ol>
-		<button class="btn add-btn" onclick={() => (showPicker = true)}>＋ Add stretch</button>
+		{#if selecting}
+			<div class="select-bar">
+				<span class="muted small">Tap the moves to repeat together</span>
+				<div class="select-actions">
+					<button class="btn small" onclick={() => (selecting = false)}>Cancel</button>
+					<button class="btn small primary" disabled={selected.length === 0} onclick={makeRepeat}>
+						Repeat {selected.length || ''} move{selected.length === 1 ? '' : 's'}
+					</button>
+				</div>
+			</div>
+		{:else}
+			<div class="add-row">
+				<button class="btn add-btn" onclick={() => (showPicker = true)}>＋ Add stretch</button>
+				<button class="btn add-btn" onclick={startSelecting}>🔁 Repeat moves</button>
+			</div>
+		{/if}
 	{/if}
 
 	<section class="card options-card">
@@ -1307,6 +1385,92 @@
 		line-height: 1.25;
 	}
 
+	.group-head {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.2rem 0 0.2rem 0.75rem;
+		border-left: 3px solid var(--accent);
+		border-top-right-radius: 12px;
+	}
+	.group-title {
+		flex: 1;
+		font-size: 0.85rem;
+		font-weight: 800;
+		color: var(--accent);
+	}
+	.group-remove {
+		border: 0;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 0.78rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.group-remove:hover {
+		color: var(--danger);
+	}
+	.st-item.in-group,
+	.rest-slot.in-group {
+		margin-left: 0.75rem;
+		position: relative;
+	}
+	.st-item.in-group::before,
+	.rest-slot.in-group::before {
+		content: '';
+		position: absolute;
+		left: calc(-0.75rem - 1px);
+		top: -0.5rem;
+		bottom: -0.5rem;
+		border-left: 3px solid var(--accent);
+	}
+	.rest-slot.in-group::before {
+		left: -0.75rem;
+	}
+	.st-item.in-group.group-end:not(:has(+ .rest-slot.in-group))::before,
+	.rest-slot.in-group:not(:has(+ .st-item.in-group))::before {
+		bottom: 0;
+	}
+	.st-item.selected {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+	}
+	.select-mark {
+		display: grid;
+		place-items: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		flex: none;
+		border: 2px solid var(--border);
+		border-radius: 999px;
+		color: #fff;
+		font-size: 0.8rem;
+		font-weight: 800;
+	}
+	.st-item.selected .select-mark {
+		border-color: var(--accent);
+		background: var(--accent);
+	}
+	.add-row {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.add-row .add-btn {
+		flex: 1;
+	}
+	.select-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin: 0.6rem 0 1.2rem;
+	}
+	.select-actions {
+		display: flex;
+		gap: 0.5rem;
+	}
 	.rest-slot {
 		display: flex;
 		justify-content: center;

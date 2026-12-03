@@ -135,40 +135,63 @@ function stretchSegment(stretch: Routine['stretches'][number], side: Segment['si
 	return seg;
 }
 
+export function clampRounds(value: number | undefined): number {
+	return clampSeconds(value ?? 2, 2, 20);
+}
+
+/** The routine's moves as consecutive blocks: a repeat block's members with its rounds, or a single move played once. */
+export function routineBlocks(routine: Routine): { stretches: Routine['stretches']; rounds: number; groupId?: string }[] {
+	const groups = new Map((routine.groups ?? []).map((g) => [g.id, clampRounds(g.rounds)]));
+	const blocks: { stretches: Routine['stretches']; rounds: number; groupId?: string }[] = [];
+	for (const stretch of routine.stretches) {
+		const gid = stretch.groupId && groups.has(stretch.groupId) ? stretch.groupId : undefined;
+		const prev = blocks[blocks.length - 1];
+		if (gid && prev?.groupId === gid) prev.stretches.push(stretch);
+		else blocks.push({ stretches: [stretch], rounds: gid ? groups.get(gid)! : 1, groupId: gid });
+	}
+	return blocks;
+}
+
 function buildSet(routine: Routine, settings: Settings, breakSecs: number): Segment[] {
 	const segments: Segment[] = [];
-	const last = routine.stretches.length - 1;
 
 	const pushBreak = () => {
 		if (settings.breaksEnabled && breakSecs > 0) {
 			segments.push({ kind: 'break', stretch: null, side: null, seconds: breakSecs, label: 'Break' });
 		}
 	};
-
-	routine.stretches.forEach((stretch, i) => {
-		// Per-move sets run back to back (each side in turn), with a break between sets.
-		const moveSets = clampMoveSets(stretch.sets);
-		for (let n = 1; n <= moveSets; n++) {
-			if (n > 1) pushBreak();
-			if (stretch.sides === 'one') {
-				segments.push(stretchSegment(stretch, null, n, moveSets));
-			} else {
-				segments.push(stretchSegment(stretch, 'left', n, moveSets));
-				pushBreak();
-				segments.push(stretchSegment(stretch, 'right', n, moveSets));
-			}
-		}
+	/** After a move: its manual rest if it has one, else the automatic break. */
+	const pushRestAfter = (stretch: Routine['stretches'][number]) => {
 		const rest = clampRest(stretch.restAfter);
-		if (rest > 0 && i < last) {
-			// A manual rest replaces the automatic break after this move.
-			segments.push({ kind: 'break', stretch: null, side: null, seconds: rest, label: 'Rest' });
-		} else if (settings.breaksEnabled && i < last && breakSecs > 0) {
-			segments.push({
-				kind: 'break',
-				stretch: null,
-				side: null,
-				seconds: breakSecs,
-				label: 'Break'
+		if (rest > 0) segments.push({ kind: 'break', stretch: null, side: null, seconds: rest, label: 'Rest' });
+		else pushBreak();
+	};
+
+	const blocks = routineBlocks(routine);
+	blocks.forEach((block, b) => {
+		for (let round = 1; round <= block.rounds; round++) {
+			block.stretches.forEach((stretch, j) => {
+				const start = segments.length;
+				// Per-move sets run back to back (each side in turn), with a break between sets.
+				const moveSets = clampMoveSets(stretch.sets);
+				for (let n = 1; n <= moveSets; n++) {
+					if (n > 1) pushBreak();
+					if (stretch.sides === 'one') {
+						segments.push(stretchSegment(stretch, null, n, moveSets));
+					} else {
+						segments.push(stretchSegment(stretch, 'left', n, moveSets));
+						pushBreak();
+						segments.push(stretchSegment(stretch, 'right', n, moveSets));
+					}
+				}
+				if (block.rounds > 1) {
+					for (let k = start; k < segments.length; k++) {
+						if (segments[k].kind === 'stretch') Object.assign(segments[k], { round, rounds: block.rounds });
+					}
+				}
+				// Rest after every move except the very last one of the routine.
+				const lastOfRoutine = b === blocks.length - 1 && round === block.rounds && j === block.stretches.length - 1;
+				if (!lastOfRoutine) pushRestAfter(stretch);
 			});
 		}
 	});

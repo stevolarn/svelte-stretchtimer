@@ -533,6 +533,9 @@
 					{:else if segment.side}
 						<span class="pill pill-side">{sideLabel(segment.side)} side</span>
 					{/if}
+					{#if moveSetSeg?.rounds}
+						<span class="pill">Round {moveSetSeg.round} of {moveSetSeg.rounds}</span>
+					{/if}
 					{#if moveSetSeg?.moveSets}
 						<span class="pill">Set {moveSetSeg.moveSet} of {moveSetSeg.moveSets}</span>
 					{/if}

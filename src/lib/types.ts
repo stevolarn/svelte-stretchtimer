@@ -17,6 +17,8 @@ export interface Stretch {
 	upSeconds?: number;
 	/** free-text load, e.g. 'red band' or '1 kg' (reps or holds) */
 	load?: string;
+	/** repeat block this move belongs to (see Routine.groups); members of a block sit next to each other */
+	groupId?: string;
 	/** a manual rest (seconds) after this move, played in place of the automatic break; unset/0 = none */
 	restAfter?: number;
 	/** sets of this move done back to back, with the routine's break between them; 1 (default) to 10 */
@@ -65,6 +67,12 @@ export interface StockStretch {
 	iconKey: string;
 }
 
+export interface RepeatGroup {
+	id: string;
+	/** times the block plays, 2-20 */
+	rounds: number;
+}
+
 export interface Routine {
 	id: string;
 	name: string;
@@ -73,6 +81,8 @@ export interface Routine {
 	breakSeconds?: number;
 	/** how many times to play the full set; 1 (default) = once, no repeats */
 	sets?: number;
+	/** repeat blocks: consecutive moves sharing a groupId are played together `rounds` times */
+	groups?: RepeatGroup[];
 	/** fixed weekdays (and optional times) to do this routine */
 	schedule?: RoutineSchedule;
 	/** flexible goal: N plays a week on any days ('day' is migrated into schedule on load) */
@@ -409,6 +419,9 @@ export interface Segment {
 	repSeconds?: number;
 	/** reps segments: seconds of each rep's up phase (the rest is the down phase) */
 	upSeconds?: number;
+	/** 1-based round of the repeat block this move is in */
+	round?: number;
+	rounds?: number;
 	/** 1-based set of this move when the move has its own sets */
 	moveSet?: number;
 	moveSets?: number;
