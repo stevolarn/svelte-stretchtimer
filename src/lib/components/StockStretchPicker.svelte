@@ -179,6 +179,27 @@
 		return [...hits].sort((a, b) => scores.get(b.id)! - scores.get(a.id)!);
 	});
 
+	/* Draw the list in pages: each card is a full SVG figure, and all of them at once took seconds to open on phones. */
+	const PAGE = 20;
+	let shown = $state(PAGE);
+	const visibleStretches = $derived(filteredStretches.slice(0, shown));
+	// Back to the first page whenever the filters or search change the list.
+	$effect.pre(() => {
+		void filteredStretches;
+		shown = PAGE;
+	});
+	/** Grow the list as its end scrolls into view. */
+	function loadMore(node: HTMLElement) {
+		const io = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) shown += PAGE;
+			},
+			{ rootMargin: '600px 0px' }
+		);
+		io.observe(node);
+		return { destroy: () => io.disconnect() };
+	}
+
 	/** Duration for holds, rep count for rep-based moves. */
 	function amountLabel(s: StockStretch): string {
 		return s.defaultReps ? `${s.defaultReps} reps` : `${s.defaultSeconds}s`;
@@ -380,7 +401,7 @@
 					</button>
 				</div>
 			{:else}
-				{#each filteredStretches as stock (stock.id)}
+				{#each visibleStretches as stock (stock.id)}
 					<div
 						class="stock-stretch-card"
 						role="button"
@@ -436,6 +457,13 @@
 						</button>
 					</div>
 				{/each}
+				{#if shown < filteredStretches.length}
+					{#key shown}
+						<button class="btn small ghost load-more" use:loadMore onclick={() => (shown += PAGE)}>
+							Show more ({filteredStretches.length - shown} left)
+						</button>
+					{/key}
+				{/if}
 			{/if}
 		</div>
 </Modal>
@@ -880,5 +908,9 @@
 		font-weight: 700;
 		padding: 0.75rem;
 		font-size: 1rem;
+	}
+	.load-more {
+		display: block;
+		margin: 0.5rem auto 1rem;
 	}
 </style>

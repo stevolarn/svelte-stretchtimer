@@ -252,6 +252,85 @@
 		saveAll();
 	}
 
+	/** Add a 30s rest at the end of the list (or the latest free spot), to be dragged into place. */
+	function addRest(): void {
+		if (!routine) return;
+		const list = routine.stretches;
+		let at = list.length - 1;
+		while (at >= 0 && clampRest(list[at].restAfter) > 0) at--;
+		if (at < 0) {
+			showToast('Every move already has a rest after it');
+			return;
+		}
+		list[at].restAfter = 30;
+		saveAll();
+		showToast('Rest added: drag ⠿ to move it');
+	}
+
+	/** Move the rest after move `from` to after move `to` (swapping with any rest already there). */
+	function moveRest(from: number, to: number): void {
+		const list = routine?.stretches;
+		if (!list || from === to || to < 0 || to >= list.length) return;
+		const moving = list[from].restAfter;
+		list[from].restAfter = list[to].restAfter;
+		list[to].restAfter = moving;
+		saveAll();
+	}
+
+	/* Rest dragging: drop the rest into the gap after whichever move the pointer is nearest. */
+	let restDrag = $state<number | null>(null);
+	let restOver = $state<number | null>(null);
+
+	function restGapAt(clientY: number): number {
+		const items = listEl?.querySelectorAll<HTMLElement>('.st-item');
+		if (!items || items.length === 0) return 0;
+		for (let i = 0; i < items.length; i++) {
+			const r = items[i].getBoundingClientRect();
+			if (clientY < r.top + r.height / 2) return Math.max(0, i - 1);
+		}
+		return items.length - 1;
+	}
+
+	function restPointerDown(e: PointerEvent, index: number): void {
+		if (e.button !== 0 && e.pointerType === 'mouse') return;
+		e.preventDefault();
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		restDrag = index;
+		restOver = index;
+	}
+
+	function restPointerMove(e: PointerEvent): void {
+		if (restDrag === null) return;
+		restOver = restGapAt(e.clientY);
+	}
+
+	function restPointerUp(): void {
+		if (restDrag === null) return;
+		const from = restDrag;
+		const to = restOver;
+		restDrag = null;
+		restOver = null;
+		if (to !== null && to !== from) {
+			moveRest(from, to);
+			navigator.vibrate?.(15);
+		}
+	}
+
+	function restPointerCancel(): void {
+		restDrag = null;
+		restOver = null;
+	}
+
+	function restHandleKey(e: KeyboardEvent, index: number): void {
+		if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			moveRest(index, index - 1);
+		} else if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			moveRest(index, index + 1);
+		}
+	}
+
 	function moveItem(from: number, to: number): void {
 		if (!routine || from === to || to < 0 || to >= routine.stretches.length) return;
 		const [item] = routine.stretches.splice(from, 1);
@@ -665,6 +744,7 @@
 					class:group-end={!!group && routine.stretches[i + 1]?.groupId !== group.id}
 					class:selected={selecting && selected.includes(s.id)}
 					class:over={dragIndex !== null && overIndex === i && dragIndex !== i}
+					class:rest-target={restDrag !== null && restOver === i && restDrag !== i}
 					class:dragging={dragIndex === i}
 				>
 					<span
@@ -696,24 +776,37 @@
 						{/if}
 					</button>
 				</li>
-				{#if !selecting && (i < routine.stretches.length - 1 || (routine.sets ?? 1) > 1 || (group && group.rounds > 1))}
-					<li class="rest-slot" class:in-group={!!group}>
-						{#if clampRest(s.restAfter) > 0}
-							<div class="rest-row">
-								<span class="rest-label">☕ Rest{i === routine.stretches.length - 1 ? ' between sets' : ''}</span>
-								<Stepper
-									bind:value={() => clampRest(s.restAfter), (v) => setRest(s, v)}
-									min={5}
-									max={600}
-									step={5}
-									label="Rest"
-									format={durationText}
-								/>
-								<button class="rest-remove" type="button" aria-label="Remove rest" onclick={() => setRest(s, 0)}>✕</button>
-							</div>
-						{:else}
-							<button class="rest-add" type="button" onclick={() => setRest(s, 30)}>＋ Rest</button>
-						{/if}
+				{#if !selecting && clampRest(s.restAfter) > 0}
+					{@const plays = i < routine.stretches.length - 1 || (routine.sets ?? 1) > 1 || (!!group && group.rounds > 1)}
+					<li class="rest-slot" class:in-group={!!group} class:dragging={restDrag === i}>
+						<div class="rest-row" class:idle={!plays}>
+							<span
+								class="drag-handle rest-handle"
+								role="button"
+								tabindex="0"
+								aria-label="Move rest (use arrow keys)"
+								title="Drag to move"
+								onpointerdown={(e) => restPointerDown(e, i)}
+								onpointermove={restPointerMove}
+								onpointerup={restPointerUp}
+								onpointercancel={restPointerCancel}
+								onkeydown={(e) => restHandleKey(e, i)}>⠿</span
+							>
+							<span class="rest-label">
+								☕ Rest
+								{#if !plays}<span class="muted small">drag ⠿ to place</span>
+								{:else if i === routine.stretches.length - 1 && !group}<span class="muted small">between sets</span>{/if}
+							</span>
+							<Stepper
+								bind:value={() => clampRest(s.restAfter), (v) => setRest(s, v)}
+								min={5}
+								max={600}
+								step={5}
+								label="Rest"
+								format={durationText}
+							/>
+							<button class="rest-remove" type="button" aria-label="Remove rest" onclick={() => setRest(s, 0)}>✕</button>
+						</div>
 					</li>
 				{/if}
 			{/each}
@@ -730,8 +823,9 @@
 			</div>
 		{:else}
 			<div class="add-row">
-				<button class="btn add-btn" onclick={() => (showPicker = true)}>＋ Add stretch</button>
-				<button class="btn add-btn" onclick={startSelecting}>🔁 Repeat moves</button>
+				<button class="btn add-btn" onclick={() => (showPicker = true)}>＋ Stretch</button>
+				<button class="btn add-btn" onclick={addRest}>＋ Rest</button>
+				<button class="btn add-btn" onclick={startSelecting}>🔁 Repeat</button>
 			</div>
 		{/if}
 	{/if}
@@ -743,7 +837,7 @@
 				<span class="muted small">Between stretches and sides</span>
 			</div>
 			<Stepper
-				bind:value={routine.breakSeconds}
+				bind:value={() => routine.breakSeconds ?? settings.breakSeconds, (v) => (routine.breakSeconds = v)}
 				min={0}
 				max={300}
 				step={5}
@@ -1476,27 +1570,30 @@
 		justify-content: center;
 		margin: -0.25rem 0;
 	}
-	.rest-add {
-		padding: 0.15rem 0.7rem;
-		border: 1px dashed var(--border);
-		border-radius: 999px;
-		background: transparent;
-		color: var(--muted);
-		font: inherit;
-		font-size: 0.75rem;
-		font-weight: 700;
-		cursor: pointer;
+	.st-item.rest-target {
+		box-shadow: 0 3px 0 0 var(--accent);
 	}
-	.rest-add:hover {
-		color: var(--accent);
-		border-color: var(--accent);
+	.rest-slot.dragging {
+		opacity: 0.55;
+	}
+	.rest-row.idle {
+		opacity: 0.7;
+	}
+	.rest-handle {
+		align-self: stretch;
+		margin: -0.35rem 0 -0.35rem -0.5rem;
+	}
+	.rest-label {
+		display: flex;
+		flex-direction: column;
+		line-height: 1.2;
 	}
 	.rest-row {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
 		width: 100%;
-		padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+		padding: 0.35rem 0.5rem;
 		border: 1px dashed var(--border);
 		border-radius: 12px;
 		background: var(--surface-2);
