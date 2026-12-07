@@ -223,7 +223,7 @@ export function timelineTotal(segments: Segment[]): number {
 	return segments.reduce((sum, s) => sum + s.seconds, 0);
 }
 
-/** Short summary of a stretch's duration, e.g. "45s" or "L/R 30s". */
+/** Short summary of a stretch's duration and sides, e.g. "45s · one side" or "30s each side". */
 export function stretchDurationLabel(stretch: Routine['stretches'][number]): string {
 	const time =
 		stretch.mode === 'reps'
@@ -231,7 +231,7 @@ export function stretchDurationLabel(stretch: Routine['stretches'][number]): str
 			: durationText(stretch.durationSeconds);
 	const sets = clampMoveSets(stretch.sets);
 	const dose = sets > 1 ? `${sets} × ${time}` : time;
-	return stretch.sides === 'one' ? dose : `${dose} each side`;
+	return stretch.sides === 'one' ? `${dose} · one side` : `${dose} each side`;
 }
 
 /** Compact duration: '45s' under a minute, otherwise '1:30'. */
