@@ -23,6 +23,7 @@
 	import { stretchDurationLabel } from '$lib/timeline';
 	import { formatSeconds } from '$lib/time';
 	import { lastPlayedAt, playedAgo } from '$lib/sessions';
+	import { routineConsistency } from '$lib/consistency';
 	import { type Routine, type Stretch } from '$lib/types';
 	import StarterList from '$lib/components/StarterList.svelte';
 	import RoutineWizard from '$lib/components/RoutineWizard.svelte';
@@ -260,6 +261,7 @@
 {:else}
 	<div class="routine-list">
 		{#each visibleRoutines as r (r.id)}
+			{@const cons = routineConsistency(r, sessions, now)}
 			<article class="card routine-card">
 				<a class="routine-card-main" href={`/routine/${r.id}`} aria-label={`Edit ${r.name || 'Untitled routine'}`}>
 					<span class="routine-title">{r.name || 'Untitled routine'}</span>
@@ -271,6 +273,13 @@
 						<span class="goal-pill" class:met={!!progress && progress.done >= progress.target}>
 							{r.schedule ? scheduleLabel(r.schedule) : frequencyLabel(r.frequency!)}{progress
 								? ` · ${progress.done >= progress.target ? '✓ ' : ''}${Math.min(progress.done, progress.target)}/${progress.target} ${progress.period}`
+								: ''}
+						</span>
+					{/if}
+					{#if cons.total > 0}
+						<span class="consistency-line small" class:good={cons.rate !== null && cons.rate >= 0.8}>
+							{cons.rate !== null ? `${Math.round(cons.rate * 100)}% on plan, last 4 wks` : `${cons.perWeek}× a week, last 4 wks`}{cons.streak > 1
+								? ` · 🔥 ${cons.streak} ${cons.streakUnit === 'day' ? 'days' : 'wks'}`
 								: ''}
 						</span>
 					{/if}
@@ -378,4 +387,11 @@
 	}
 	.rehab-link-copy { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
 	.rehab-link-go { color: var(--accent); font-size: 1.3rem; line-height: 1; }
+	.consistency-line {
+		font-weight: 650;
+		color: var(--muted);
+	}
+	.consistency-line.good {
+		color: var(--ok);
+	}
 </style>

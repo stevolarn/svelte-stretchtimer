@@ -29,6 +29,7 @@
 	import { swapToVariant, variantOf } from '$lib/variants';
 	import { type RepeatGroup, type Segment, type Stretch, type StockStretch } from '$lib/types';
 	import Stepper from '$lib/components/Stepper.svelte';
+	import RoutineConsistency from '$lib/components/RoutineConsistency.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import { formatTime, frequencyLabel, scheduleLabel } from '$lib/frequency';
 	import { googleCalendarUrl } from '$lib/calendar';
@@ -1044,6 +1045,8 @@
 			<span class="muted small">Plan B for a busy or sore day. A little still keeps the habit going.</span>
 		</div>
 	</section>
+
+	<RoutineConsistency {routine} />
 
 	{#if routine.history?.length}
 		<details class="dose-history">

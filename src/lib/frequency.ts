@@ -35,12 +35,12 @@ export function dailyTarget(s: RoutineSchedule): number {
 	return Math.max(1, s.times.length);
 }
 
-function weekdayOf(key: string): number {
+export function weekdayOf(key: string): number {
 	const [y, m, d] = key.split('-').map(Number);
 	return new Date(y, m - 1, d).getDay();
 }
 
-function mondayOf(key: string): string {
+export function mondayOf(key: string): string {
 	return addDays(key, -((weekdayOf(key) + 6) % 7));
 }
 
