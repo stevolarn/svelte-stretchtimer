@@ -255,7 +255,8 @@ function finish(settings: Settings, partial = false): void {
 function startTimer(): void {
 	if (timer !== null) clearInterval(timer);
 	lastNow = Date.now();
-	timer = setInterval(tick, 100);
+	// 25ms keeps rep clicks on the beat (a 100ms tick made metronome tempos audibly uneven).
+	timer = setInterval(tick, 25);
 }
 
 /* ----------------------------- public API ----------------------------- */

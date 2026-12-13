@@ -21,15 +21,17 @@
 		onchange?: () => void;
 	} = $props();
 
+	// Count in whole steps so fractional steps (0.1) don't drift with float remainders.
+	const clean = (x: number) => Math.round(x * 1e6) / 1e6;
 	function dec(): void {
-		const remainder = value % step;
-		const next = remainder !== 0 ? value - remainder : value - step;
+		const n = clean(value / step);
+		const next = clean((Number.isInteger(n) ? n - 1 : Math.floor(n)) * step);
 		value = Math.max(min, next);
 		onchange?.();
 	}
 	function inc(): void {
-		const remainder = value % step;
-		const next = remainder !== 0 ? value + (step - remainder) : value + step;
+		const n = clean(value / step);
+		const next = clean((Number.isInteger(n) ? n + 1 : Math.ceil(n)) * step);
 		value = Math.min(max, next);
 		onchange?.();
 	}

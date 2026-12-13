@@ -57,15 +57,23 @@ export function clampRest(value: number | undefined): number {
 /** Seconds one side of a stretch lasts: holds use durationSeconds, reps use reps x seconds-per-rep. */
 export function stretchSeconds(stretch: Routine['stretches'][number]): number {
 	if (stretch.mode !== 'reps') return clampSeconds(stretch.durationSeconds);
-	return clampReps(stretch.reps) * clampRepSeconds(stretch.repSeconds);
+	return hundredths(clampReps(stretch.reps) * clampRepSeconds(stretch.repSeconds));
+}
+
+/** Round to 0.01s, which keeps rep tempos exact enough for a metronome (e.g. 60/45 bpm). */
+export function hundredths(value: number): number {
+	return Math.round(value * 100) / 100;
 }
 
 export function clampReps(value: number | undefined): number {
 	return clampSeconds(value ?? 10, 1, 50);
 }
 
+/** Seconds per rep (up + down), 1-20, to 0.01s so tempos like 1.2s up / 1.2s down (50 bpm) fit. */
 export function clampRepSeconds(value: number | undefined): number {
-	return clampSeconds(value ?? 3, 1, 20);
+	const v = value ?? 3;
+	if (!Number.isFinite(v)) return 1;
+	return Math.min(20, Math.max(1, hundredths(v)));
 }
 
 /** Up (lifting) and down (lowering) seconds of one rep; without a valid upSeconds the rep splits evenly. */
@@ -76,12 +84,22 @@ export function repPhaseSeconds(stretch: { repSeconds?: number; upSeconds?: numb
 	return { up: total / 2, down: total / 2 };
 }
 
-/** Whole-second up/down for the editor's steppers (each 1-10). */
-export function repPhaseWhole(stretch: { repSeconds?: number; upSeconds?: number }): { up: number; down: number } {
+/** Up/down for the editor's steppers (each 0.5-10s, to 0.01s). */
+export function repPhaseEditable(stretch: { repSeconds?: number; upSeconds?: number }): { up: number; down: number } {
 	const total = clampRepSeconds(stretch.repSeconds);
 	const { up } = repPhaseSeconds(stretch);
-	const wholeUp = Math.min(10, Math.max(1, Math.floor(up)));
-	return { up: wholeUp, down: Math.min(10, Math.max(1, total - wholeUp)) };
+	const u = Math.min(10, Math.max(0.5, hundredths(up)));
+	return { up: u, down: Math.min(10, Math.max(0.5, hundredths(total - u))) };
+}
+
+/** Beats per minute when each up and each down phase is one beat (from the average phase length). */
+export function repBpm(stretch: { repSeconds?: number; upSeconds?: number }): number {
+	return Math.round(120 / clampRepSeconds(stretch.repSeconds));
+}
+
+/** Seconds text to at most 2 decimals: 2 → "2", 1.2 → "1.2", 1.333 → "1.33". */
+export function secondsText(x: number): string {
+	return String(hundredths(x));
 }
 
 export interface RepPosition {
@@ -215,8 +233,7 @@ export function repTempoText(stretch: { repSeconds?: number; upSeconds?: number 
 	const total = clampRepSeconds(stretch.repSeconds);
 	const { up, down } = repPhaseSeconds(stretch);
 	if (up === total / 2 && stretch.upSeconds === undefined) return `${total}s`;
-	const n = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
-	return `${n(up)}s↑ ${n(down)}s↓`;
+	return `${secondsText(up)}s↑ ${secondsText(down)}s↓`;
 }
 
 export function timelineTotal(segments: Segment[]): number {

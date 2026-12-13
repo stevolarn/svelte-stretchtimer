@@ -22,7 +22,7 @@
 	} from '$lib/stores.svelte';
 	import { doseWindowStart, easeRoutine, needsEasing, playDays, progressRoutine, readyToProgress, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
 	import { normalizeGroups, groupMoves, ungroup } from '$lib/groups';
-	import { buildTimeline, clampMoveSets, clampRounds, clampRepSeconds, clampReps, clampRest, durationText, repPhaseWhole, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
+	import { buildTimeline, clampMoveSets, clampRounds, clampRepSeconds, clampReps, clampRest, durationText, hundredths, repBpm, repPhaseEditable, secondsText, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { uid } from '$lib/util';
 	import { showToast } from '$lib/toast.svelte';
@@ -162,7 +162,7 @@
 
 	/** Keep durationSeconds equal to reps x tempo so code that only reads durationSeconds stays sensible. */
 	function syncRepDuration(s: Stretch): void {
-		s.durationSeconds = clampReps(s.reps) * clampRepSeconds(s.repSeconds);
+		s.durationSeconds = hundredths(clampReps(s.reps) * clampRepSeconds(s.repSeconds));
 	}
 
 	function setStretchMode(s: Stretch, value: string): void {
@@ -187,11 +187,20 @@
 
 	/** Set the up or down seconds of each rep; the rep's total tempo is up + down. */
 	function setRepPhase(s: Stretch, phase: 'up' | 'down', value: number): void {
-		const cur = repPhaseWhole(s);
+		const cur = repPhaseEditable(s);
 		const up = phase === 'up' ? value : cur.up;
 		const down = phase === 'down' ? value : cur.down;
-		s.upSeconds = up;
-		s.repSeconds = up + down;
+		s.upSeconds = hundredths(up);
+		s.repSeconds = clampRepSeconds(up + down);
+		syncRepDuration(s);
+		saveAll();
+	}
+
+	/** Metronome shortcut: up and down each last one beat at `bpm`. */
+	function setRepBpm(s: Stretch, bpm: number): void {
+		const beat = hundredths(60 / bpm);
+		s.upSeconds = beat;
+		s.repSeconds = clampRepSeconds(beat * 2);
 		syncRepDuration(s);
 		saveAll();
 	}
@@ -1199,12 +1208,12 @@
 						<span class="muted small">Seconds lifting, beep as it starts</span>
 					</div>
 					<Stepper
-						bind:value={() => repPhaseWhole(s).up, (v) => setRepPhase(s, 'up', v)}
-						min={1}
+						bind:value={() => repPhaseEditable(s).up, (v) => setRepPhase(s, 'up', v)}
+						min={0.5}
 						max={10}
-						step={1}
+						step={0.1}
 						label="Seconds up"
-						suffix="s"
+						format={(v) => `${secondsText(v)}s`}
 					/>
 				</div>
 
@@ -1214,12 +1223,27 @@
 						<span class="muted small">Seconds lowering, beep as it starts</span>
 					</div>
 					<Stepper
-						bind:value={() => repPhaseWhole(s).down, (v) => setRepPhase(s, 'down', v)}
-						min={1}
+						bind:value={() => repPhaseEditable(s).down, (v) => setRepPhase(s, 'down', v)}
+						min={0.5}
 						max={10}
-						step={1}
+						step={0.1}
 						label="Seconds down"
-						suffix="s"
+						format={(v) => `${secondsText(v)}s`}
+					/>
+				</div>
+
+				<div class="option-row sheet-duration">
+					<div class="option-copy">
+						<span class="option-title">Beat</span>
+						<span class="muted small">Sets up and down to one beat each</span>
+					</div>
+					<Stepper
+						bind:value={() => repBpm(s), (v) => setRepBpm(s, v)}
+						min={20}
+						max={120}
+						step={1}
+						label="Beats per minute"
+						format={(v) => `${v} bpm`}
 					/>
 				</div>
 
