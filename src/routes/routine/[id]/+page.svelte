@@ -22,7 +22,7 @@
 	} from '$lib/stores.svelte';
 	import { doseWindowStart, easeRoutine, needsEasing, playDays, progressRoutine, readyToProgress, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
 	import { normalizeGroups, groupMoves, ungroup } from '$lib/groups';
-	import { buildTimeline, clampMoveSets, clampRounds, clampRepSeconds, clampReps, clampRest, durationText, hundredths, repBpm, repPhaseEditable, secondsText, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
+	import { buildTimeline, clampMoveSets, clampRounds, clampRepSeconds, clampReps, clampRest, durationText, hundredths, repBpm, routineBlocks, repPhaseEditable, secondsText, stretchDurationLabel, stretchSeconds, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { uid } from '$lib/util';
 	import { showToast } from '$lib/toast.svelte';
@@ -121,7 +121,12 @@
 	let selecting = $state(false);
 	let selected = $state<string[]>([]);
 	let dragIndex = $state<number | null>(null);
-	let overIndex = $state<number | null>(null);
+	/** Where a dragged move or repeat block would land: before list position `at`, in group `groupId`
+	 * (undefined = outside any repeat). `mark` says which row shows the drop line. */
+	type Drop = { at: number; groupId: string | undefined; mark: string };
+	let drop = $state<Drop | null>(null);
+	/** id of the repeat block being dragged by its header */
+	let groupDrag = $state<string | null>(null);
 
 	$effect(() => {
 		const photoId = editing?.photoId;
@@ -419,41 +424,150 @@
 	/* -------- Drag reordering: pointer events on the handle (touch + mouse) -------- */
 	let listEl = $state<HTMLElement>();
 
+	/**
+	 * The drop spot under the pointer. Over a move: its top half is before it, its bottom half after it, and
+	 * either way the move joins that move's repeat (if any). Over a repeat's header: before the repeat,
+	 * outside it, which is how a move lands between two repeats. Below the list: the end, outside any repeat.
+	 */
+	function dropAt(clientY: number): Drop | null {
+		const list = routine?.stretches;
+		if (!list || !listEl) return null;
+		const rows = listEl.querySelectorAll<HTMLElement>('[data-index], [data-head]');
+		for (const row of rows) {
+			const r = row.getBoundingClientRect();
+			if (clientY >= r.bottom) continue;
+			if (row.dataset.head !== undefined) {
+				const at = Number(row.dataset.first);
+				return { at, groupId: undefined, mark: `head-${row.dataset.head}` };
+			}
+			const i = Number(row.dataset.index);
+			const before = clientY < r.top + r.height / 2;
+			return { at: before ? i : i + 1, groupId: list[i].groupId, mark: `${before ? 'before' : 'after'}-${i}` };
+		}
+		return { at: list.length, groupId: undefined, mark: 'end' };
+	}
+
+	/** For a whole repeat block: snap a drop that falls inside another block to that block's start. */
+	function blockDropAt(clientY: number, gid: string): Drop | null {
+		const list = routine?.stretches;
+		const d = dropAt(clientY);
+		if (!list || !d) return null;
+		let at = d.at;
+		const prev = list[at - 1]?.groupId;
+		if (prev && prev === list[at]?.groupId) {
+			if (prev === gid) return null;
+			while (at > 0 && list[at - 1]?.groupId === prev) at--;
+		}
+		const first = list.findIndex((s) => s.groupId === gid);
+		const count = list.filter((s) => s.groupId === gid).length;
+		if (at >= first && at <= first + count) return null;
+		const mark = list[at]?.groupId && list[at - 1]?.groupId !== list[at].groupId ? `head-${list[at].groupId}` : at >= list.length ? 'end' : `before-${at}`;
+		return { at, groupId: undefined, mark };
+	}
+
+	/** Move one move to before position `at` (in the list as it is now), into repeat `groupId` or none. */
+	function moveItemTo(from: number, at: number, groupId: string | undefined): void {
+		const list = routine?.stretches;
+		if (!routine || !list) return;
+		const item = list[from];
+		if ((at === from || at === from + 1) && item.groupId === groupId) return;
+		list.splice(from, 1);
+		list.splice(at > from ? at - 1 : at, 0, item);
+		item.groupId = groupId;
+		normalizeGroups(routine);
+		saveAll();
+		navigator.vibrate?.(15);
+	}
+
+	/** Move a whole repeat block to before position `at` (in the list as it is now). */
+	function moveGroupTo(gid: string, at: number): void {
+		const list = routine?.stretches;
+		if (!routine || !list) return;
+		const first = list.findIndex((s) => s.groupId === gid);
+		const members = list.filter((s) => s.groupId === gid);
+		if (first < 0 || (at >= first && at <= first + members.length)) return;
+		const rest = list.filter((s) => s.groupId !== gid);
+		rest.splice(at > first ? at - members.length : at, 0, ...members);
+		list.splice(0, list.length, ...rest);
+		normalizeGroups(routine);
+		saveAll();
+		navigator.vibrate?.(15);
+	}
+
+	/** Keyboard: move a repeat block past the block (or single move) before or after it. */
+	function moveGroupBy(gid: string, dir: -1 | 1): void {
+		const list = routine?.stretches;
+		if (!routine || !list) return;
+		const blocks = routineBlocks(routine);
+		const b = blocks.findIndex((x) => x.groupId === gid);
+		const other = blocks[b + dir];
+		if (!other) return;
+		const otherStart = list.indexOf(other.stretches[0]);
+		moveGroupTo(gid, dir < 0 ? otherStart : otherStart + other.stretches.length);
+	}
+
 	function handlePointerDown(e: PointerEvent, index: number): void {
 		if (e.button !== 0 && e.pointerType === 'mouse') return;
 		e.preventDefault();
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		dragIndex = index;
-		overIndex = index;
+		drop = null;
 	}
 
 	function handlePointerMove(e: PointerEvent): void {
-		if (dragIndex === null || !listEl) return;
-		const items = listEl.querySelectorAll<HTMLElement>('.st-item');
-		for (let i = 0; i < items.length; i++) {
-			const rect = items[i].getBoundingClientRect();
-			if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
-				overIndex = i;
-				break;
-			}
-		}
+		if (dragIndex === null) return;
+		drop = dropAt(e.clientY);
 	}
 
 	function handlePointerUp(): void {
 		if (dragIndex === null) return;
 		const from = dragIndex;
-		const to = overIndex;
+		const d = drop;
 		dragIndex = null;
-		overIndex = null;
-		if (to !== null && from !== to) {
-			moveItem(from, to);
-			navigator.vibrate?.(15);
-		}
+		drop = null;
+		if (d) moveItemTo(from, d.at, d.groupId);
 	}
 
 	function handlePointerCancel(): void {
 		dragIndex = null;
-		overIndex = null;
+		drop = null;
+	}
+
+	function groupPointerDown(e: PointerEvent, gid: string): void {
+		if (e.button !== 0 && e.pointerType === 'mouse') return;
+		e.preventDefault();
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		groupDrag = gid;
+		drop = null;
+	}
+
+	function groupPointerMove(e: PointerEvent): void {
+		if (groupDrag === null) return;
+		drop = blockDropAt(e.clientY, groupDrag);
+	}
+
+	function groupPointerUp(): void {
+		if (groupDrag === null) return;
+		const gid = groupDrag;
+		const d = drop;
+		groupDrag = null;
+		drop = null;
+		if (d) moveGroupTo(gid, d.at);
+	}
+
+	function groupPointerCancel(): void {
+		groupDrag = null;
+		drop = null;
+	}
+
+	function groupHandleKey(e: KeyboardEvent, gid: string): void {
+		if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			moveGroupBy(gid, -1);
+		} else if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			moveGroupBy(gid, 1);
+		}
 	}
 
 	function handleHandleKey(e: KeyboardEvent, index: number): void {
@@ -825,7 +939,25 @@
 			{#each routine.stretches as s, i (s.id)}
 				{@const group = groupOf(s.groupId)}
 				{#if group && routine.stretches[i - 1]?.groupId !== group.id}
-					<li class="group-head">
+					<li
+						class="group-head"
+						class:drop-before={drop?.mark === `head-${group.id}`}
+						class:dragging={groupDrag === group.id}
+						data-head={group.id}
+						data-first={i}
+					>
+						<span
+							class="drag-handle group-handle"
+							role="button"
+							tabindex="0"
+							aria-label="Move this repeat (use arrow keys)"
+							title="Drag to move the whole repeat"
+							onpointerdown={(e) => groupPointerDown(e, group.id)}
+							onpointermove={groupPointerMove}
+							onpointerup={groupPointerUp}
+							onpointercancel={groupPointerCancel}
+							onkeydown={(e) => groupHandleKey(e, group.id)}>⠿</span
+						>
 						<span class="group-title">🔁 Repeat</span>
 						<Stepper
 							bind:value={() => clampRounds(group.rounds), (v) => (group.rounds = v)}
@@ -855,7 +987,10 @@
 					class:in-group={!!group}
 					class:group-end={!!group && routine.stretches[i + 1]?.groupId !== group.id}
 					class:selected={selecting && selected.includes(s.id)}
-					class:over={dragIndex !== null && overIndex === i && dragIndex !== i}
+					class:drop-before={drop?.mark === `before-${i}`}
+					class:drop-after={drop?.mark === `after-${i}`}
+					class:in-dragged-group={!!groupDrag && s.groupId === groupDrag}
+					data-index={i}
 					class:rest-target={restDrag !== null && restOver === i && restDrag !== i}
 					class:dragging={dragIndex === i}
 				>
@@ -889,8 +1024,9 @@
 					</button>
 				</li>
 				{#if !selecting && clampRest(s.restAfter) > 0}
-					{@const plays = i < routine.stretches.length - 1 || (routine.sets ?? 1) > 1 || (!!group && group.rounds > 1)}
-					<li class="rest-slot" class:in-group={!!group} class:dragging={restDrag === i}>
+					{@const lastOfGroup = !!group && routine.stretches[i + 1]?.groupId !== group.id}
+					{@const plays = i < routine.stretches.length - 1 || (routine.sets ?? 1) > 1}
+					<li class="rest-slot" class:in-group={!!group && !lastOfGroup} class:dragging={restDrag === i}>
 						<div class="rest-row" class:idle={!plays}>
 							<span
 								class="drag-handle rest-handle"
@@ -907,7 +1043,8 @@
 							<span class="rest-label">
 								☕ Rest
 								{#if !plays}<span class="muted small">drag ⠿ to place</span>
-								{:else if i === routine.stretches.length - 1 && !group}<span class="muted small">between sets</span>{/if}
+								{:else if i === routine.stretches.length - 1}<span class="muted small">between sets</span>
+								{:else if lastOfGroup}<span class="muted small">after the repeat</span>{/if}
 							</span>
 							<Stepper
 								bind:value={() => clampRest(s.restAfter), (v) => setRest(s, v)}
@@ -934,7 +1071,7 @@
 				</div>
 			</div>
 		{:else}
-			<div class="add-row">
+			<div class="add-row" class:drop-before={drop?.mark === 'end'}>
 				<button class="btn add-btn" onclick={() => (showPicker = true)}>＋ Stretch</button>
 				<button class="btn add-btn" onclick={addRest}>＋ Rest</button>
 				<button class="btn add-btn" onclick={startSelecting}>🔁 Repeat</button>
@@ -1602,9 +1739,21 @@
 			border-color 0.12s,
 			opacity 0.12s;
 	}
-	.st-item.over {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+	/* Drop line: where a dragged move or repeat will land. */
+	.st-item.drop-before,
+	.group-head.drop-before,
+	.add-row.drop-before {
+		box-shadow: 0 -3px 0 0 var(--accent);
+	}
+	.st-item.drop-after {
+		box-shadow: 0 3px 0 0 var(--accent);
+	}
+	.group-head.dragging,
+	.st-item.in-dragged-group {
+		opacity: 0.55;
+	}
+	.group-handle {
+		margin: 0 -0.3rem 0 -0.4rem;
 	}
 	.st-item.dragging {
 		opacity: 0.55;
@@ -1668,6 +1817,14 @@
 	}
 	.group-head {
 		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	/* Tighter rounds stepper so handle, title, rounds and Ungroup share one row on phones. */
+	.group-head > :global(.stepper button) {
+		width: 2rem;
+	}
+	.group-remove {
+		white-space: nowrap;
 	}
 	.group-rest {
 		flex-basis: 100%;
@@ -1678,6 +1835,7 @@
 	}
 	.group-title {
 		flex: 1;
+		white-space: nowrap;
 		font-size: 0.85rem;
 		font-weight: 800;
 		color: var(--accent);

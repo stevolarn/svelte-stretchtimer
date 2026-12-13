@@ -1949,7 +1949,34 @@ export function seedTestRoutines(): void {
 }
 
 
-if (typeof window !== 'undefined' && (migrateSchedules() || persistedRoutines().some((r) => r.doseKey === undefined))) saveAll();
+/**
+ * A repeat block's last move used to rest after every round; now that rest plays once after the block.
+ * Keep existing routines playing the same by turning it into the block's rest between rounds (once).
+ */
+function migrateGroupRests(): boolean {
+	const KEY = 'stretchTimer.migratedGroupRests';
+	if (localStorage.getItem(KEY)) return false;
+	localStorage.setItem(KEY, '1');
+	let changed = false;
+	for (const r of routines) {
+		for (const g of r.groups ?? []) {
+			if (clampRest(g.restBetween) > 0) continue;
+			const last = r.stretches.findLast((s) => s.groupId === g.id);
+			const rest = clampRest(last?.restAfter);
+			if (rest > 0) {
+				g.restBetween = rest;
+				changed = true;
+			}
+		}
+	}
+	return changed;
+}
+
+if (typeof window !== 'undefined') {
+	const groupRests = migrateGroupRests();
+	const schedules = migrateSchedules();
+	if (groupRests || schedules || persistedRoutines().some((r) => r.doseKey === undefined)) saveAll();
+}
 
 /* ------------------------------- Rehab plan ------------------------------- */
 
