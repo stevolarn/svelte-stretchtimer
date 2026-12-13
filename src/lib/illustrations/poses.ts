@@ -2375,5 +2375,84 @@ export const poses: Record<string, PoseDef> = {
 		dur: 3,
 		glow: ['hand'],
 		arrows: [{ at: 'hand', d: 'M4 -2q2 5 -1 8', gold: true }]
+	},
+	'thumb-band-flexion': {
+		view: 'front',
+		frames: [
+			{ ...CHAIR_FRONT, arm: 30, forearm: 140, palm: 150, farArm: -8, farForearm: 20 },
+			{ arm: 32, forearm: 138, palm: 125 }
+		],
+		anchor: 'pelvis',
+		props: SEAT,
+		dur: 2.2,
+		glow: ['hand'],
+		arrows: [{ at: 'hand', d: 'M2 3h-8', gold: true }]
+	},
+	'hand-resist-ulnar': {
+		view: 'front',
+		frames: [{ ...CHAIR_FRONT, arm: 30, forearm: 92, farArm: -10, farForearm: 70 }, { forearm: 91 }],
+		dur: 2,
+		anchor: 'pelvis',
+		props: SEAT,
+		glow: [['elbow', 'hand']],
+		arrows: [{ at: 'hand', d: 'M4 2v7', gold: true }]
+	},
+	'hand-resist-radial': {
+		view: 'front',
+		frames: [{ ...CHAIR_FRONT, arm: 30, forearm: 92, farArm: -10, farForearm: 70 }, { forearm: 93 }],
+		dur: 2,
+		anchor: 'pelvis',
+		props: SEAT,
+		glow: [['elbow', 'hand']],
+		arrows: [{ at: 'hand', d: 'M4 -2v-7', gold: true }]
+	},
+	'finger-flexion-hold': {
+		frames: [
+			{ ...CHAIR, torso: 166, head: 172, arm: 36, forearm: 90, farArm: 44, farForearm: 96 },
+			{ forearm: 89, farForearm: 95 }
+		],
+		dur: 2,
+		anchor: 'pelvis',
+		props: SEAT,
+		glow: ['hand'],
+		arrows: [{ at: 'hand', d: 'M5 -3q4 3 1 7', gold: true }]
+	},
+	'ulnar-deviator-stretch': {
+		view: 'front',
+		frames: [{ ...FRONT, arm: 30, forearm: 92 }, { forearm: 74 }],
+		dur: 3,
+		glow: [['elbow', 'hand']],
+		arrows: [{ at: 'hand', d: 'M4 2q2 -5 -1 -8', gold: true }]
+	},
+	'thumb-flexor-stretch': {
+		frames: [
+			{ ...STAND, arm: 90, forearm: 90, farArm: 62, farForearm: 104 },
+			{ arm: 88, forearm: 88, farArm: 58, farForearm: 108 }
+		],
+		glow: ['hand'],
+		arrows: [{ at: 'hand', d: 'M-2 -3l-5 -5', gold: true }]
+	},
+	'interossei-stretch': {
+		view: 'front',
+		frames: [
+			{ ...CHAIR_FRONT, arm: 18, forearm: 160, farArm: -18, farForearm: -160, palm: 165, farPalm: -165 },
+			{ arm: 20, forearm: 156, palm: 150 }
+		],
+		anchor: 'pelvis',
+		props: SEAT,
+		dur: 3,
+		glow: ['hand'],
+		arrows: [
+			{ at: 'hand', d: 'M-2 -6l-4 -4', gold: true },
+			{ at: 'hand', d: 'M2 -6l4 -4', gold: true }
+		]
+	},
+	'lumbrical-stretch': {
+		frames: [
+			{ ...STAND, arm: 90, forearm: 90, farArm: 62, farForearm: 104 },
+			{ arm: 88, forearm: 88, farArm: 60, farForearm: 106 }
+		],
+		glow: ['hand'],
+		arrows: [{ at: 'hand', d: 'M5 2q2 -5 -1 -8', gold: true }]
 	}
 };

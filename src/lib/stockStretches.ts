@@ -1750,6 +1750,50 @@ export const stockStretches: StockStretch[] = [
 		iconKey: 'wrist-extensor'
 	},
 	{
+		id: 'static-ulnar-deviator',
+		name: 'Ulnar Deviator Stretch',
+		type: 'static',
+		position: 'standing',
+		area: 'upper-body',
+		description: 'Arm out in front, palm down. Use the other hand to tilt the hand toward the thumb side, keeping the wrist flat, until you feel the little-finger side of the forearm.',
+		sides: 'two',
+		defaultSeconds: 30,
+		iconKey: 'ulnar-deviator-stretch'
+	},
+	{
+		id: 'static-thumb-flexor',
+		name: 'Thumb Flexor Stretch',
+		type: 'static',
+		position: 'standing',
+		area: 'upper-body',
+		description: 'Arm out, palm up. Use the other hand to ease the thumb back and down, away from the palm, until you feel the base of the thumb and the palm.',
+		sides: 'two',
+		defaultSeconds: 30,
+		iconKey: 'thumb-flexor-stretch'
+	},
+	{
+		id: 'static-interossei',
+		name: 'Interossei Stretch',
+		type: 'static',
+		position: 'seated',
+		area: 'upper-body',
+		description: 'Hand flat on a table, fingers straight. With the other hand, gently ease neighbouring fingers apart one gap at a time and hold, feeling the stretch between the knuckles.',
+		sides: 'two',
+		defaultSeconds: 30,
+		iconKey: 'interossei-stretch'
+	},
+	{
+		id: 'static-lumbrical',
+		name: 'Lumbrical Stretch',
+		type: 'static',
+		position: 'seated',
+		area: 'upper-body',
+		description: 'Make a hook fist: fingertips curled toward the base of the fingers, big knuckles straight. With the other hand, ease the big knuckles back while the fingers stay curled. Stay gentle.',
+		sides: 'two',
+		defaultSeconds: 30,
+		iconKey: 'lumbrical-stretch'
+	},
+	{
 		id: 'static-prayer-stretch',
 		name: 'Prayer Stretch',
 		type: 'static',
@@ -2035,6 +2079,19 @@ export const stockStretches: StockStretch[] = [
 		iconKey: 'thumb-band-extension'
 	},
 	{
+		id: 'dynamic-thumb-band-flexion',
+		name: 'Thumb Band Flexion',
+		type: 'dynamic',
+		position: 'seated',
+		area: 'upper-body',
+		description: 'Palm up, band looped around the thumb and anchored under your fingers or to a table leg. Bend the thumb across the palm toward the base of the little finger against the band, then return slowly.',
+		sides: 'two',
+		defaultSeconds: 30,
+		defaultReps: 10,
+		repSeconds: 3,
+		iconKey: 'thumb-band-flexion'
+	},
+	{
 		id: 'dynamic-finger-band-single-lifts',
 		name: 'Single-Finger Band Lifts',
 		type: 'dynamic',
@@ -2259,6 +2316,39 @@ export const stockStretches: StockStretch[] = [
 		sides: 'two',
 		defaultSeconds: 30,
 		iconKey: 'hand-resist-flexion'
+	},
+	{
+		id: 'iso-hand-ulnar-deviation',
+		name: 'Hand-Resisted Ulnar Deviation Hold',
+		type: 'isometrics',
+		position: 'seated',
+		area: 'upper-body',
+		description: 'Forearm on a table, thumb up. Cup the other hand under the little-finger side of the hand and push down into it at about half effort, without the wrist moving.',
+		sides: 'two',
+		defaultSeconds: 45,
+		iconKey: 'hand-resist-ulnar'
+	},
+	{
+		id: 'iso-hand-radial-deviation',
+		name: 'Hand-Resisted Radial Deviation Hold',
+		type: 'isometrics',
+		position: 'seated',
+		area: 'upper-body',
+		description: 'Forearm on a table, thumb up. Rest the other hand on top of the thumb side and push up into it at about half effort, without the wrist moving.',
+		sides: 'two',
+		defaultSeconds: 45,
+		iconKey: 'hand-resist-radial'
+	},
+	{
+		id: 'iso-finger-flexion-hold',
+		name: 'Finger Flexion Hold',
+		type: 'isometrics',
+		position: 'seated',
+		area: 'upper-body',
+		description: 'Palm up, fingers slightly bent. Lay the other hand across the fingers and curl them up into it at about half effort, without the fingers moving.',
+		sides: 'two',
+		defaultSeconds: 45,
+		iconKey: 'finger-flexion-hold'
 	},
 	{
 		id: 'ecc-tyler-twist',

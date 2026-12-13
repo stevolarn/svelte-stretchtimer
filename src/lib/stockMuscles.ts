@@ -182,6 +182,10 @@ export const stockMuscles: Record<string, Muscle[]> = {
 	'cardio-shadow-boxing': ['front-shoulders', 'triceps', 'obliques'],
 	// 8. RSI and thoracic outlet
 	'static-wrist-flexor': ['forearms', 'hands'],
+	'static-ulnar-deviator': ['forearms', 'hands'],
+	'static-thumb-flexor': ['hands', 'forearms'],
+	'static-interossei': ['hands'],
+	'static-lumbrical': ['hands'],
 	'static-wrist-extensor': ['forearms', 'hands'],
 	'static-prayer-stretch': ['forearms', 'hands'],
 	'static-reverse-prayer': ['forearms', 'hands'],
@@ -209,6 +213,7 @@ export const stockMuscles: Record<string, Muscle[]> = {
 	'ecc-thumb-band-slow-return': ['hands', 'forearms'],
 	'ecc-finger-band-single-finger': ['hands', 'forearms'],
 	'dynamic-thumb-band-extension': ['hands', 'forearms'],
+	'dynamic-thumb-band-flexion': ['hands', 'forearms'],
 	'dynamic-finger-band-single-lifts': ['hands', 'forearms'],
 	'dynamic-thumb-band-opposition': ['hands', 'forearms'],
 	// 10. Wrist dumbbell
@@ -229,6 +234,9 @@ export const stockMuscles: Record<string, Muscle[]> = {
 	'ecc-golfers-elbow': ['forearms', 'hands'],
 	'iso-hand-wrist-extension': ['forearms', 'hands'],
 	'iso-hand-wrist-flexion': ['forearms', 'hands'],
+	'iso-hand-ulnar-deviation': ['forearms', 'hands'],
+	'iso-hand-radial-deviation': ['forearms', 'hands'],
+	'iso-finger-flexion-hold': ['hands', 'forearms'],
 	'ecc-tyler-twist': ['forearms', 'hands'],
 	'ecc-reverse-tyler-twist': ['forearms', 'hands'],
 	'dynamic-band-shrugs': ['upper-traps', 'neck'],
