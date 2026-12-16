@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Modal from './Modal.svelte';
+	import { pickerFilters, remembered } from '$lib/filters.svelte';
 	import { stockStretches } from '$lib/stockStretches';
 	import type { MovementPosition, MovementType, StockStretch, Stretch } from '$lib/types';
 	import StretchIllustration from './StretchIllustration.svelte';
@@ -51,18 +52,21 @@
 		onselect(stock);
 	}
 
-	let selectedType = $state<MovementType>('all');
-	let selectedPosition = $state<MovementPosition>('all');
+	let selectedType = $state<MovementType>(remembered(pickerFilters, 'selectedType', 'all'));
+	let selectedPosition = $state<MovementPosition>(remembered(pickerFilters, 'selectedPosition', 'all'));
 	/** A shortlist to pick from, alongside the focus. */
-	let selectedList = $state<'all' | 'favourites' | 'recent' | 'sore'>('all');
-	let selectedFocus = $state<Focus | 'all'>('all');
-	let selectedMuscle = $state<Muscle | 'all'>('all');
-	let selectedMode = $state<'all' | 'hold' | 'reps'>('all');
-	let selectedEquipment = $state<Equipment | 'all'>('all');
-	let sortBy = $state<'library' | 'name' | 'shortest'>('library');
-	let showMoreFilters = $state(false);
-	let searchQuery = $state('');
+	let selectedList = $state<'all' | 'favourites' | 'recent' | 'sore'>(remembered(pickerFilters, 'selectedList', 'all'));
+	let selectedFocus = $state<Focus | 'all'>(remembered(pickerFilters, 'selectedFocus', 'all'));
+	let selectedMuscle = $state<Muscle | 'all'>(remembered(pickerFilters, 'selectedMuscle', 'all'));
+	let selectedMode = $state<'all' | 'hold' | 'reps'>(remembered(pickerFilters, 'selectedMode', 'all'));
+	let selectedEquipment = $state<Equipment | 'all'>(remembered(pickerFilters, 'selectedEquipment', 'all'));
+	let sortBy = $state<'library' | 'name' | 'shortest'>(remembered(pickerFilters, 'sortBy', 'library'));
+	let showMoreFilters = $state(remembered(pickerFilters, 'showMoreFilters', false));
+	let searchQuery = $state(remembered(pickerFilters, 'searchQuery', ''));
 	let filterSection = $state<HTMLElement>();
+	$effect(() => {
+		Object.assign(pickerFilters, { selectedType, selectedPosition, selectedList, selectedFocus, selectedMuscle, selectedMode, selectedEquipment, sortBy, showMoreFilters, searchQuery });
+	});
 
 	// Rows scroll sideways, so bring chosen pills back into view when the extra rows open.
 	$effect(() => {

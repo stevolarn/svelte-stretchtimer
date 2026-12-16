@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { remembered, routineFilters } from '$lib/filters.svelte';
 	import {
 		addDraftRoutine,
 		addRoutine,
@@ -101,11 +102,14 @@
 		goto(`/routine/${r.id}`);
 	}
 
-	let query = $state('');
-	let sort = $state<'played' | 'schedule' | 'recent' | 'name' | 'duration'>('played');
+	let query = $state(remembered(routineFilters, 'query', ''));
+	let sort = $state<'played' | 'schedule' | 'recent' | 'name' | 'duration'>(remembered(routineFilters, 'sort', 'played'));
 	let menuFor = $state<string | null>(null);
-	let show = $state<'all' | 'sore' | 'scheduled' | 'unscheduled' | 'short' | 'long'>('all');
-	let muscle = $state<Muscle | 'all'>('all');
+	let show = $state<'all' | 'sore' | 'scheduled' | 'unscheduled' | 'short' | 'long'>(remembered(routineFilters, 'show', 'all'));
+	let muscle = $state<Muscle | 'all'>(remembered(routineFilters, 'muscle', 'all'));
+	$effect(() => {
+		Object.assign(routineFilters, { query, sort, show, muscle });
+	});
 	const SHORT = 5 * 60;
 	const soreFocus = $derived(new Set(recentPainAreas().map((a) => painAreaFocus[a])));
 	const showFilters = $derived([
