@@ -428,15 +428,15 @@ export function togglePause(): void {
 	}
 }
 
-/** Back to the previous segment; at the first segment, restart it. */
+/** Back: restart the current segment, or step to the previous one if it only just started. */
 export function back(): void {
 	const settings = settingsSnapshot;
 	if (!settings || player.segments.length === 0) return;
-	if (player.index > 0) {
-		enterSegment(player.index - 1, settings);
-	} else {
-		enterSegment(0, settings);
-	}
+	// Like a music player: a press partway into a segment restarts it; a press near its start
+	// (within 2 real seconds) steps back to the previous segment.
+	const speed = player.speed || settings.playbackSpeed || 1;
+	const intoSegment = player.elapsed / speed;
+	enterSegment(intoSegment > 2 || player.index === 0 ? player.index : player.index - 1, settings);
 	if (player.status !== 'running') {
 		player.status = 'running';
 		startTimer();
