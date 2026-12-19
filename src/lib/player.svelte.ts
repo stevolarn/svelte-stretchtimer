@@ -131,13 +131,13 @@ function enterSegment(index: number, settings: Settings, silent = false): void {
 		return;
 	}
 	// Audible cues on segment entry.
-	if (seg.kind === 'stretch' && seg.side === 'right') {
+	if (seg.kind === 'stretch' && seg.switched) {
 		if (settings.beepSideSwitch) beepSideSwitch();
 	} else if (seg.kind === 'stretch') {
 		if (settings.beepStart) beepStart();
 	}
 	// Without a start/side beep, the up click marks rep 1 itself.
-	if (seg.reps && repBeeps(settings) && !(seg.side === 'right' ? settings.beepSideSwitch : settings.beepStart)) beepMetronome(true);
+	if (seg.reps && repBeeps(settings) && !(seg.switched ? settings.beepSideSwitch : settings.beepStart)) beepMetronome(true);
 	if (settings.voiceCues) speak(spokenCue(seg));
 	if (settings.vibrate) vibrate(seg.kind === 'break' ? 60 : [80, 60, 80]);
 	updateTitle();
@@ -148,9 +148,9 @@ function enterSegment(index: number, settings: Settings, silent = false): void {
 function spokenCue(seg: Segment): string {
 	if (seg.intro) return 'Get ready';
 	if (seg.kind === 'break') return 'Rest';
-	if (seg.side === 'right') return 'Switch sides';
+	if (seg.switched) return 'Switch sides';
 	const name = seg.stretch?.name ?? seg.label;
-	const side = seg.side === 'left' ? ', left side' : '';
+	const side = seg.side ? `, ${seg.side} side` : '';
 	return seg.reps ? `${name}${side}, ${seg.reps} reps` : `${name}${side}`;
 }
 

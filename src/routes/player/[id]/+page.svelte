@@ -169,7 +169,7 @@
 	const moveSetSeg = $derived(segment?.kind === 'break' ? nextSegment : segment);
 	const streakNow = $derived(currentStreak(streak));
 	/** A stretch "starts" on its first side; the right side continues the same stretch. */
-	const isStart = (s: (typeof player.segments)[number]) => s.kind === 'stretch' && s.side !== 'right' && (s.moveSet ?? 1) === 1;
+	const isStart = (s: (typeof player.segments)[number]) => s.kind === 'stretch' && !s.switched && (s.moveSet ?? 1) === 1;
 	/** Stretches per set, so the count matches the routine rather than growing with each repeat. */
 	const stretchCount = $derived(player.segments.filter((s) => isStart(s) && (s.set ?? 1) === 1).length);
 	const totalSets = $derived(player.segments[0]?.totalSets ?? 1);
@@ -590,16 +590,16 @@
 				</div>
 
 				{#if segment.kind === 'break' && !nextSegment?.stretch?.description}
-					{#if nextSegment?.side === 'right'}
-						<p class="stage-cue">Switch sides — right side next</p>
-					{:else if nextSegment?.side === 'left'}
-						<p class="stage-cue">Get ready — left side first</p>
+					{#if nextSegment?.side && nextSegment.switched}
+						<p class="stage-cue">Switch sides — {nextSegment.side} side next</p>
+					{:else if nextSegment?.side}
+						<p class="stage-cue">Get ready — {nextSegment.side} side first</p>
 					{:else}
 						<p class="stage-cue">Breathe and get ready</p>
 					{/if}
 				{:else if cueSeg?.stretch?.description}
 					<button class="stage-cue-btn" onclick={() => (showZoomModal = true)} aria-label="Show full instructions">
-						<span class="stage-cue" bind:this={cueEl}>{#if segment.kind === 'break' && cueSeg.side}<strong>{cueSeg.side === 'right' ? 'Switch sides: right next.' : 'Left side first.'}</strong> {/if}{cueSeg.stretch.description}</span>
+						<span class="stage-cue" bind:this={cueEl}>{#if segment.kind === 'break' && cueSeg.side}<strong>{cueSeg.switched ? `Switch sides: ${cueSeg.side} next.` : `${sideLabel(cueSeg.side)} side first.`}</strong> {/if}{cueSeg.stretch.description}</span>
 						{#if cueClamped}<span class="cue-more">More ›</span>{/if}
 					</button>
 				{/if}

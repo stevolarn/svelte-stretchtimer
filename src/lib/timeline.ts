@@ -205,9 +205,10 @@ function buildSet(routine: Routine, settings: Settings, breakSecs: number): Segm
 					if (stretch.sides === 'one') {
 						segments.push(stretchSegment(stretch, null, n, moveSets));
 					} else {
-						segments.push(stretchSegment(stretch, 'left', n, moveSets));
+						const first = settings.firstSide === 'right' ? 'right' : 'left';
+						segments.push(stretchSegment(stretch, first, n, moveSets));
 						pushBreak();
-						segments.push(stretchSegment(stretch, 'right', n, moveSets));
+						segments.push({ ...stretchSegment(stretch, first === 'left' ? 'right' : 'left', n, moveSets), switched: true });
 					}
 				}
 				if (block.rounds > 1) {

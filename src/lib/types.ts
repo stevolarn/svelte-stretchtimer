@@ -285,6 +285,8 @@ export interface Settings {
 	vibrate: boolean;
 	breaksEnabled: boolean;
 	breakSeconds: number;
+	/** which side two-sided moves start on; left when unset */
+	firstSide?: 'left' | 'right';
 	testingMode: boolean;
 	playbackSpeed: number;
 	/** after a workout, offer a one-tap backup when the last one is over a week old */
@@ -414,6 +416,8 @@ export interface Segment {
 	kind: SegmentKind;
 	stretch: Stretch | null;
 	side: Side | null;
+	/** the second side of a two-sided move */
+	switched?: boolean;
 	seconds: number;
 	label: string;
 	/** reps segments: total reps */

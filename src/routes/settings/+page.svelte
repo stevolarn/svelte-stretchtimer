@@ -352,6 +352,24 @@
 				hint="Turn off to skip every rest, in all routines"
 			/>
 		</div>
+		<div class="set-row">
+			<div class="set-text">
+				<span class="set-label">Start on</span>
+				<span class="muted small">Which side two-sided moves begin with</span>
+			</div>
+			<Segmented
+				label="Start on"
+				value={settings.firstSide ?? 'left'}
+				onchange={(v) => {
+					settings.firstSide = v as 'left' | 'right';
+					saveAll();
+				}}
+				options={[
+					{ value: 'left', label: 'Left' },
+					{ value: 'right', label: 'Right' }
+				]}
+			/>
+		</div>
 		{#if settings.breaksEnabled}
 			<div class="set-row">
 				<div class="set-text">
