@@ -131,14 +131,15 @@ function enterSegment(index: number, settings: Settings, silent = false): void {
 		return;
 	}
 	// Audible cues on segment entry.
+	const volume = settings.audioVolume;
 	if (seg.kind === 'stretch' && seg.switched) {
-		if (settings.beepSideSwitch) beepSideSwitch();
+		if (settings.beepSideSwitch) beepSideSwitch(volume);
 	} else if (seg.kind === 'stretch') {
-		if (settings.beepStart) beepStart();
+		if (settings.beepStart) beepStart(volume);
 	}
 	// Without a start/side beep, the up click marks rep 1 itself.
-	if (seg.reps && repBeeps(settings) && !(seg.switched ? settings.beepSideSwitch : settings.beepStart)) beepMetronome(true);
-	if (settings.voiceCues) speak(spokenCue(seg));
+	if (seg.reps && settings.beepReps && !(seg.switched ? settings.beepSideSwitch : settings.beepStart)) beepMetronome(true, volume);
+	if (settings.voiceCues) speak(spokenCue(seg), volume);
 	if (settings.vibrate) vibrate(seg.kind === 'break' ? 60 : [80, 60, 80]);
 	updateTitle();
 	persistResume();
@@ -152,11 +153,6 @@ function spokenCue(seg: Segment): string {
 	const name = seg.stretch?.name ?? seg.label;
 	const side = seg.side ? `, ${seg.side} side` : '';
 	return seg.reps ? `${name}${side}, ${seg.reps} reps` : `${name}${side}`;
-}
-
-/** Up/down clicks on reps. */
-function repBeeps(settings: Settings | null): boolean {
-	return !!settings?.beepReps;
 }
 
 /** The rep in progress (1-based) after `elapsed` seconds of a reps segment. */
@@ -187,12 +183,12 @@ function tick(): void {
 			const advanced = pos.rep > lastRep;
 			lastRep = pos.rep;
 			player.rep = pos.rep;
-			if (advanced && pos.rep % 5 === 0 && settingsSnapshot?.voiceCues) speak(String(pos.rep));
+			if (advanced && pos.rep % 5 === 0 && settingsSnapshot?.voiceCues) speak(String(pos.rep), settingsSnapshot.audioVolume);
 		}
 		if (pos.half !== lastHalf) {
 			const advanced = pos.half > lastHalf;
 			lastHalf = pos.half;
-			if (advanced && repBeeps(settingsSnapshot)) beepMetronome(pos.phase === 'up');
+			if (advanced && settingsSnapshot?.beepReps) beepMetronome(pos.phase === 'up', settingsSnapshot.audioVolume);
 		}
 	}
 
@@ -200,7 +196,7 @@ function tick(): void {
 	const ceil = Math.ceil(player.remaining);
 	if (!seg.reps && settingsSnapshot && ceil <= 3 && ceil >= 1 && ceil !== lastTick && player.remaining > 0) {
 		lastTick = ceil;
-		if (settingsSnapshot.beepCountdown) beepTick(ceil);
+		if (settingsSnapshot.beepCountdown) beepTick(ceil, settingsSnapshot.audioVolume);
 	}
 
 	if (remainingRealMs <= 0) {
@@ -230,8 +226,8 @@ function finish(settings: Settings, partial = false): void {
 		player.remaining = 0;
 		player.elapsed = player.segments[player.index]?.seconds ?? 0;
 	}
-	if (settings.beepFinish) beepFinish();
-	if (settings.voiceCues) speak('All done');
+	if (settings.beepFinish) beepFinish(settings.audioVolume);
+	if (settings.voiceCues) speak('All done', settings.audioVolume);
 	if (settings.vibrate) vibrate([100, 60, 100, 60, 200]);
 	if (!finished) {
 		finished = true;

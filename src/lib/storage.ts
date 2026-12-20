@@ -16,6 +16,7 @@ const PHOTO_STORE = 'photos';
 
 export const defaultSettings: Settings = {
 	theme: 'system',
+	audioVolume: 100,
 	beepStart: true,
 	beepSideSwitch: true,
 	beepCountdown: true,
@@ -66,7 +67,11 @@ export function saveRoutines(routines: Routine[]): void {
 }
 
 export function loadSettings(): Settings {
-	return { ...defaultSettings, ...loadJSON<Partial<Settings>>(SETTINGS_KEY, {}) };
+	const settings = { ...defaultSettings, ...loadJSON<Partial<Settings>>(SETTINGS_KEY, {}) };
+	settings.audioVolume = Number.isFinite(settings.audioVolume)
+		? Math.max(0, Math.min(100, Math.round(settings.audioVolume)))
+		: defaultSettings.audioVolume;
+	return settings;
 }
 export function saveSettings(settings: Settings): void {
 	saveJSON(SETTINGS_KEY, settings);

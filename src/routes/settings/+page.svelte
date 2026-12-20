@@ -245,6 +245,8 @@
 		{ key: 'beepFinish', cue: 'finish', label: 'Routine complete', hint: 'A short fanfare at the end' }
 	] as const;
 
+	let volume = $state(settings.audioVolume);
+
 	function setTheme(v: string): void {
 		settings.theme = v as Theme;
 		saveAll();
@@ -306,9 +308,23 @@
 <section class="set-section">
 	<h2 class="section-label">Sounds</h2>
 	<div class="card set-card">
+		<div class="set-row">
+			<label class="set-label" for="cue-volume">Volume</label>
+			<input
+				id="cue-volume"
+				class="volume-slider"
+				type="range"
+				min="0"
+				max="100"
+				bind:value={volume}
+				aria-valuetext={volume === 0 ? 'Muted' : `${volume}%`}
+				onchange={(event) => updateSettings({ audioVolume: event.currentTarget.valueAsNumber })}
+			/>
+			<span class="muted small volume-value" aria-hidden="true">{volume}%</span>
+		</div>
 		{#each cues as c (c.key)}
 			<div class="set-row cue-row">
-				<button class="icon-btn cue-play" onclick={() => playCue(c.cue)} aria-label={`Play the ${c.label.toLowerCase()} sound`} title="Preview">
+				<button class="icon-btn cue-play" onclick={() => playCue(c.cue, volume)} aria-label={`Play the ${c.label.toLowerCase()} sound`} title="Preview">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
 				</button>
 				<div class="cue-toggle">
@@ -325,7 +341,7 @@
 					hint="Says each move, ‘switch sides’, ‘rest’ and counts every fifth rep"
 				/>
 			</div>
-			<button class="btn small cue-test" onclick={() => speak('Switch sides')} aria-label="Test spoken cues">Test</button>
+			<button class="btn small cue-test" onclick={() => speak('Switch sides', volume)} aria-label="Test spoken cues">Test</button>
 		</div>
 		<div class="set-row cue-row">
 			<div class="cue-toggle">
@@ -834,6 +850,18 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
+	}
+	.volume-slider {
+		flex: 1;
+		min-width: 0;
+		min-height: 2rem;
+		margin: 0;
+		accent-color: var(--accent);
+	}
+	.volume-value {
+		min-width: 4ch;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
 	}
 	.set-actions {
 		display: flex;

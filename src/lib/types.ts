@@ -276,6 +276,8 @@ export interface Settings {
 	/** library stretch ids most recently added from the picker, newest first */
 	recentStretches?: string[];
 	theme: Theme;
+	/** Volume for timer sounds and spoken cues, from 0 (muted) to 100. */
+	audioVolume: number;
 	beepStart: boolean;
 	beepSideSwitch: boolean;
 	beepCountdown: boolean;
