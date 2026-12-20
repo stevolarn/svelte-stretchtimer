@@ -31,6 +31,7 @@ import { fixersAvailable, repairGap, canRepairStreak } from './streak.ts';
 import { uid } from './util.ts';
 import { spreadTimes } from './frequency.ts';
 import { easeRoutine, progressRoutine, type DoseChange } from './recovery.ts';
+import { routinesFromMarkdown, routineToMarkdown } from './markdown.ts';
 import { areaLabel, isRehabArea, newAreaState, planStretches, stageName } from './rehab.ts';
 import { routineEquipment, type Equipment } from './stockTags.ts';
 import { BASIC_EQUIPMENT } from './focus.ts';
@@ -1670,7 +1671,19 @@ function importStreak(value: unknown): number {
 	return fresh.length;
 }
 
-export async function importBackup(raw: string): Promise<{
+/** Routines from Markdown (see markdown.ts), added like a restore: ones already here are skipped. */
+export async function importRoutinesMarkdown(text: string): Promise<{ added: number; matched: number; names: string[] }> {
+	const parsed = routinesFromMarkdown(text);
+	if (parsed.length === 0) throw new Error('No routines found. Start each routine with “# Name” and each move with “## Move name”.');
+	// Skip only routines that are here exactly as written; an edited copy comes in as a new routine.
+	const have = new Set(persistedRoutines().map((r) => routineToMarkdown(r)));
+	const fresh = parsed.filter((p) => !have.has(routineToMarkdown(p as unknown as Routine)));
+	const before = new Set(routines.map((r) => r.id));
+	const result = fresh.length ? await importBackup(JSON.stringify(fresh), { fresh: true }) : { added: 0 };
+	return { added: result.added, matched: parsed.length - fresh.length, names: routines.filter((r) => !before.has(r.id)).map((r) => r.name) };
+}
+
+export async function importBackup(raw: string, opts: { fresh?: boolean } = {}): Promise<{
 	added: number;
 	/** routines already on this device (same id, or same name and moves); left as they are */
 	matched: number;
@@ -1704,8 +1717,9 @@ export async function importBackup(raw: string): Promise<{
 			continue;
 		}
 		const byId = typeof candidate.id === 'string' ? persistedRoutines().find((r) => r.id === candidate.id && !claimed.has(r.id)) : undefined;
-		const existing =
-			byId ??
+		const existing = opts.fresh
+			? undefined
+			: byId ??
 			existingPrints.get(routineFingerprint(candidate.name.trim() || 'Imported routine', candidate.stretches))?.find((r) => !claimed.has(r.id));
 		if (existing) {
 			// Already here: keep this device's version (it may have been edited since) but take any plays it lacks.

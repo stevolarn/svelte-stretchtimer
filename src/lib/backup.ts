@@ -80,6 +80,31 @@ export async function shareToCloudOrDrive(): Promise<{ method: 'share' | 'downlo
 	return { method: 'download', success: true };
 }
 
+/** Share a text file (the share sheet on phones), or download it where sharing files isn't supported. */
+export async function shareTextFile(filename: string, text: string, type = 'text/markdown'): Promise<boolean> {
+	const file = new File([text], filename, { type });
+	if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
+		try {
+			await navigator.share({ title: filename, files: [file] });
+			return true;
+		} catch (err) {
+			if ((err as Error).name === 'AbortError') return false;
+		}
+	}
+	const url = URL.createObjectURL(file);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = filename;
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+	return true;
+}
+
+/** A filesystem-friendly name: "Wrist rehab" → "wrist-rehab". */
+export function slugify(name: string): string {
+	return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'routine';
+}
+
 /* ------------------------ linked file (desktop Chrome) ------------------------ */
 
 /**

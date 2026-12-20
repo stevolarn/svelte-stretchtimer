@@ -8,6 +8,7 @@
 		exportBackup,
 		importBackup,
 		restoreFromSnapshot,
+		routines,
 		saveAll,
 		seedTestRoutines,
 		setGoal,
@@ -38,8 +39,10 @@
 		linkedFileName,
 		lastBackupAt,
 		hasFileSystemAccessSupport,
+		shareTextFile,
 		shareToCloudOrDrive
 	} from '$lib/backup';
+	import { routinesToMarkdown } from '$lib/markdown';
 	import { type AppGoal, type StorageSnapshot, type Theme } from '$lib/types';
 	import { NUDGE_DEFAULTS } from '$lib/breakNudges';
 	import { allowNudgeNotifications } from '$lib/breakNudge.svelte';
@@ -189,6 +192,10 @@
 			refreshSnapshots();
 			notify('Restore points deleted.');
 		}
+	}
+
+	async function exportAllMarkdown(): Promise<void> {
+		await shareTextFile(`routines-${new Date().toISOString().slice(0, 10)}.md`, routinesToMarkdown(routines.filter((r) => r.stretches.length > 0)));
 	}
 
 	async function restoreBackup(event: Event): Promise<void> {
@@ -573,6 +580,16 @@
 					Restore from file
 					<input class="sr-only" type="file" accept="application/json,.json" onchange={restoreBackup} />
 				</label>
+			</div>
+		</div>
+
+		<div class="set-row set-stack">
+			<div class="set-text">
+				<span class="set-label">Routines as Markdown</span>
+				<span class="muted small">A readable text file of every routine, to read, edit or share. Import it from Routines → New routine. Photos and history aren’t included.</span>
+			</div>
+			<div class="set-actions">
+				<button class="btn small" onclick={exportAllMarkdown} disabled={!routines.some((r) => r.stretches.length > 0)}>Export as Markdown…</button>
 			</div>
 		</div>
 

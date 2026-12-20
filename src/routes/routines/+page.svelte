@@ -6,6 +6,7 @@
 		addRoutine,
 		deleteRoutineWithUndo,
 		duplicateRoutine,
+		importRoutinesMarkdown,
 		newRoutine,
 		recentPainAreas,
 		rehab,
@@ -33,6 +34,8 @@
 	import StretchIllustration from '$lib/components/StretchIllustration.svelte';
 	import PhotoThumb from '$lib/components/PhotoThumb.svelte';
 	import { showToast } from '$lib/toast.svelte';
+	import { routineToMarkdown } from '$lib/markdown';
+	import { shareTextFile, slugify } from '$lib/backup';
 
 	const starterOptions: Array<{ kind: StarterRoutineKind; title: string; description: string }> = [
 		{ kind: 'desk-reset', title: 'Desk reset', description: 'Neck, shoulders and wrists' },
@@ -183,6 +186,43 @@
 		showToast(`Created “${copy.name}”`);
 	}
 
+	async function exportMarkdown(r: Routine): Promise<void> {
+		menuFor = null;
+		await shareTextFile(`${slugify(r.name)}.md`, routineToMarkdown(r));
+	}
+
+	/* Import routines written as Markdown: pasted, or from a .md file. */
+	let showImport = $state(false);
+	let importText = $state('');
+	let importError = $state('');
+	function openImport(): void {
+		showNewModal = false;
+		importError = '';
+		showImport = true;
+	}
+	async function importFile(event: Event): Promise<void> {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (file) importText = await file.text();
+	}
+	async function runImport(): Promise<void> {
+		importError = '';
+		try {
+			const result = await importRoutinesMarkdown(importText);
+			if (result.added === 0) {
+				importError = result.matched ? 'Those routines are already here.' : 'No routines could be read.';
+				return;
+			}
+			showImport = false;
+			importText = '';
+			const already = result.matched ? ` (${result.matched} already here)` : '';
+			showToast(result.added === 1 ? `Imported “${result.names[0]}”${already}` : `Imported ${result.added} routines${already}`);
+		} catch (error) {
+			importError = (error as Error).message;
+		}
+	}
+
 	function routineMinutes(r: Routine): string {
 		return formatSeconds(timelineTotal(buildTimeline(r, settings)));
 	}
@@ -252,6 +292,7 @@
 		</div>
 		<button class="btn primary new-blank-button" onclick={openWizard}>✨ Build a routine for me</button>
 		<button class="btn new-blank-button" onclick={createRoutine}>＋ Blank routine</button>
+		<button class="btn ghost new-blank-button" onclick={openImport}>⤓ Import from Markdown</button>
 		<div class="section-label">Starter routines</div>
 		<StarterList options={starterOptions} onpick={previewTemplate} />
 	</section>
@@ -334,6 +375,7 @@
 							<div class="popover-menu" role="menu">
 								<button role="menuitem" onclick={() => edit(r)}>Edit</button>
 								<button role="menuitem" onclick={() => duplicate(r)}>Duplicate</button>
+								<button role="menuitem" onclick={() => exportMarkdown(r)}>Export as Markdown</button>
 								<button role="menuitem" class="danger" onclick={() => remove(r)}>Delete</button>
 							</div>
 						{/if}
@@ -343,6 +385,30 @@
 		{/each}
 	</div>
 {/if}
+{#if showImport}
+	<Modal title="Import routines" subtitle="Paste Markdown, or open a .md file" onclose={() => (showImport = false)}>
+		<textarea
+			class="import-md"
+			bind:value={importText}
+			rows="12"
+			spellcheck="false"
+			aria-label="Routine Markdown"
+			placeholder={'# Wrist rehab\n\n- Rest between moves: 15s\n\n## Wrist flexion curl\n- Reps: 15\n- Tempo: 1.2s up, 1.2s down\n- Load: 1 kg\n- Sides: each side\n\nPalm up, forearm on your thigh.'}
+		></textarea>
+		<p class="muted small" style="margin: 0.4rem 0 0">
+			Each routine starts with <code># Name</code>, each move with <code>## Move</code>, with lines like <code>- Hold: 30s</code> or <code>- Reps: 12</code>. A
+			<code>## Repeat 3×</code> heading groups the <code>###</code> moves under it.
+		</p>
+		{#if importError}<p class="import-error small">{importError}</p>{/if}
+		<div class="import-actions">
+			<label class="btn small">
+				Open file…
+				<input class="sr-only" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onchange={importFile} />
+			</label>
+			<button class="btn primary small" onclick={runImport} disabled={!importText.trim()}>Import</button>
+		</div>
+	</Modal>
+{/if}
 {#if showWizard}
 	<RoutineWizard onclose={() => (showWizard = false)} onsave={wizardSaved} />
 {/if}
@@ -350,6 +416,7 @@
 	<Modal title="New routine" subtitle="Start blank or from a ready-made flow" onclose={() => (showNewModal = false)}>
 		<button class="btn primary new-blank-button" onclick={openWizard} style="margin-top: 0">✨ Build a routine for me</button>
 		<button class="btn new-blank-button" onclick={createRoutine}>＋ Blank routine</button>
+		<button class="btn ghost new-blank-button" onclick={openImport}>⤓ Import from Markdown</button>
 		<div class="section-label">Starter routines</div>
 		<StarterList options={starterOptions} onpick={previewTemplate} />
 	</Modal>
@@ -397,5 +464,22 @@
 	}
 	.consistency-line.good {
 		color: var(--ok);
+	}
+	.import-md {
+		width: 100%;
+		box-sizing: border-box;
+		font-family: ui-monospace, monospace;
+		font-size: 0.85rem;
+		resize: vertical;
+	}
+	.import-error {
+		color: var(--danger, #c0392b);
+		margin: 0.4rem 0 0;
+	}
+	.import-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
 	}
 </style>
