@@ -1725,6 +1725,7 @@ export async function importBackup(raw: string): Promise<{
 			sets: typeof candidate.sets === 'number' ? candidate.sets : undefined,
 			cue: typeof candidate.cue === 'string' && candidate.cue.trim() ? candidate.cue.trim() : undefined,
 			fallback: candidate.fallback === 'gentle' ? 'gentle' : undefined,
+			progression: candidate.progression === 'reps-load' ? 'reps-load' : undefined,
 			...importGoal(candidate),
 			...importHistory(candidate),
 			...(completions.length && { completions }),

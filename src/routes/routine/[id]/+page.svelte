@@ -878,7 +878,7 @@
 				</ul>
 			{/if}
 			{#if stepPlan.changes.length === 0 && stepPlan.tips.length === 0}
-				<p class="muted small">Every hold is already a minute or more. Add a set, or swap a move for a harder one.</p>
+				<p class="muted small">{routine.progression === 'reps-load' ? 'Reps, then load only steps rep moves.' : 'Every hold is already a minute or more.'} Add a set, or swap a move for a harder one.</p>
 			{/if}
 			{#if (previewing || stepPlan.changes.length === 0) && stepPlan.tips.length > 0}
 				<ul class="dose-list muted">
@@ -910,7 +910,7 @@
 			</div>
 			<div class="dose-buttons">
 				<button class="btn small" type="button" aria-label="Make the routine easier: about a quarter less" onclick={() => quickDose('down')}>− Easier</button>
-				<button class="btn small" type="button" aria-label="Make the routine harder: holds 5 seconds longer, 2 more reps" onclick={() => quickDose('up')}>Harder ＋</button>
+				<button class="btn small" type="button" aria-label={routine.progression === 'reps-load' ? 'Make the routine harder: 2 more reps, or more load at 25' : 'Make the routine harder: holds 5 seconds longer, 2 more reps'} onclick={() => quickDose('up')}>Harder ＋</button>
 			</div>
 		</div>
 	{/if}
@@ -1110,6 +1110,28 @@
 				onchange={saveAll}
 			/>
 		</div>
+		{#if routine.managed !== 'rehab'}
+			<div class="cue-field">
+				<span class="option-title">Progression</span>
+				<Segmented
+					value={routine.progression ?? 'standard'}
+					options={[
+						{ value: 'standard', label: 'Small steps' },
+						{ value: 'reps-load', label: 'Reps, then load' }
+					]}
+					label="Progression"
+					onchange={(v) => {
+						routine.progression = v === 'reps-load' ? 'reps-load' : undefined;
+						saveAll();
+					}}
+				/>
+				<span class="muted small"
+					>{routine.progression === 'reps-load'
+						? 'Rep moves: +2 reps a step, up to 25. Then about 0.5 kg (1 lb) more load and back to 15. Offered at most weekly, after 4 days with pain at 3/10 or less. Holds stay as they are.'
+						: 'Holds +5s and reps +2 a step, up to 15 reps.'}</span
+				>
+			</div>
+		{/if}
 	</section>
 
 	<section class="card options-card schedule-card">

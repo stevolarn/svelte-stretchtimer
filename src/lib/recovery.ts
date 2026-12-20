@@ -110,6 +110,8 @@ function ratedPlays(r: Routine, sessions: SessionEntry[], from: string, today: s
 
 /** Default for how many days at one dose, with little pain, before a step up is suggested. */
 export const PROGRESS_AFTER_DEFAULT = 6;
+/** Reps-then-load: full plays at the current dose before a step (1HP TNET: 3-4 days). */
+export const REPS_LOAD_AFTER = 4;
 /** Pain up to this after a full play counts as "little pain" (the green zone). */
 const LOW_PAIN = 3;
 
@@ -150,7 +152,13 @@ export function readyToProgress(
 	after: number = PROGRESS_AFTER_DEFAULT
 ): ProgressReady | null {
 	const fortnight = addDays(today, -13);
-	if (r.progressAnswered && r.progressAnswered >= fortnight) return null;
+	const repsLoad = r.progression === 'reps-load' && r.managed !== 'rehab';
+	if (repsLoad && !r.stretches.some((s) => s.mode === 'reps')) return null;
+	// Reps then load: a step at most once a week, after a few days at the current dose.
+	if (repsLoad) after = REPS_LOAD_AFTER;
+	const quiet = repsLoad ? addDays(today, -6) : fortnight;
+	if (r.progressAnswered && r.progressAnswered >= quiet) return null;
+	if (repsLoad && r.doseSince && r.doseSince > addDays(today, -7)) return null;
 	if (checks.some((c) => c.date >= fortnight && c.verdict === 'worse')) return null;
 	const atDose = !!r.doseSince;
 	const from = atDose ? doseWindowStart(r, today) : fortnight;
@@ -164,7 +172,7 @@ export function readyToProgress(
 	const lastThree = rated.slice(-3);
 	// Easy on at least two different days, so one keen afternoon doesn't count as a trend.
 	const easyDays = new Set(lastThree.map((s) => s.date)).size;
-	if (lastThree.length === 3 && easyDays >= 2 && lastThree.every((s) => s.feel === 'easy')) {
+	if (!repsLoad && lastThree.length === 3 && easyDays >= 2 && lastThree.every((s) => s.feel === 'easy')) {
 		return { plays: Math.max(plays, lastThree.length), worst, byFeel: true, ...(atDose && { atDose }) };
 	}
 	return null;
@@ -184,6 +192,79 @@ const HOLD_CAP = 60;
 const REPS_CAP = 15;
 const HOLD_FLOOR = 10;
 const REPS_FLOOR = 3;
+/** Reps-then-load: climb by this to the top, then a little more load and back to the bottom. */
+const RL_STEP = 2;
+const RL_TOP = 25;
+const RL_BOTTOM = 15;
+
+/**
+ * A load string with a little more weight: '1 kg' → '1.5 kg', '2lb' → '3lb' (0.5 kg or 1 lb,
+ * about the same). Null when there's no weight in it to add to (a band, 'light').
+ */
+export function heavierLoad(load: string | undefined): string | null {
+	return stepLoad(load, 1);
+}
+
+/** The first weight in a load string moved by one step (0.5 kg or 1 lb) each way; null if none or it would reach 0. */
+function stepLoad(load: string | undefined, dir: 1 | -1): string | null {
+	const m = load?.match(/(\d+(?:[.,]\d+)?)\s*(kg|kgs|lb|lbs|pounds?)\b/i);
+	if (!load || !m || m.index === undefined) return null;
+	const step = m[2].toLowerCase().startsWith('kg') ? 0.5 : 1;
+	const next = Math.round((parseFloat(m[1].replace(',', '.')) + dir * step) * 100) / 100;
+	if (next <= 0) return null;
+	const text = m[1].includes(',') ? String(next).replace('.', ',') : String(next);
+	return load.slice(0, m.index) + text + load.slice(m.index + m[1].length);
+}
+
+/** Reps then load: +2 reps up to 25, then a little more load and back to 15. Holds stay as they are. */
+function progressRepsLoad(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
+	const changes: string[] = [];
+	const tips: string[] = [];
+	const stretches = r.stretches.map((s) => {
+		if ((only && !only(s)) || s.mode !== 'reps') return { ...s };
+		const reps = clampReps(s.reps);
+		if (reps < RL_TOP) {
+			const next = Math.min(RL_TOP, reps + RL_STEP);
+			changes.push(`${stretchName(s)}: ${reps} → ${next} reps`);
+			return withReps(s, next);
+		}
+		const load = heavierLoad(s.load);
+		if (!load) {
+			tips.push(`${stretchName(s)}: at ${reps} reps, add about 0.5 kg (1 lb), set the load and drop back to ${RL_BOTTOM} reps`);
+			return { ...s };
+		}
+		changes.push(`${stretchName(s)}: ${s.load} → ${load}, ${reps} → ${RL_BOTTOM} reps`);
+		return { ...withReps(s, RL_BOTTOM), load };
+	});
+	return { routine: { ...r, stretches }, changes, tips };
+}
+
+/**
+ * Reps then load, one step back for rep moves: 2 fewer reps (not below 15); at exactly 15 with a
+ * weight, the previous step (one load step lighter at 25 reps); below 15, 2 fewer reps.
+ * Holds ease the usual way; sets are dropped only when no move can ease.
+ */
+function easeRepsLoad(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
+	const changes: string[] = [];
+	const holds = easeRoutine({ ...r, progression: undefined }, (s) => s.mode !== 'reps' && (!only || only(s)));
+	const stretches = r.stretches.map((s, i) => {
+		if (s.mode !== 'reps') return holds.routine.stretches[i];
+		if (only && !only(s)) return { ...s };
+		const reps = clampReps(s.reps);
+		const lighter = reps === RL_BOTTOM ? stepLoad(s.load, -1) : null;
+		if (lighter) {
+			changes.push(`${stretchName(s)}: ${s.load} → ${lighter}, ${reps} → ${RL_TOP} reps`);
+			return { ...withReps(s, RL_TOP), load: lighter };
+		}
+		const next = reps > RL_BOTTOM ? Math.max(RL_BOTTOM, reps - RL_STEP) : Math.max(REPS_FLOOR, reps - RL_STEP);
+		if (next >= reps) return { ...s };
+		changes.push(`${stretchName(s)}: ${reps} → ${next} reps`);
+		return withReps(s, next);
+	});
+	const all = [...changes, ...holds.changes];
+	if (all.length === 0 && !only && (r.sets ?? 1) > 1) return easeRoutine({ ...r, progression: undefined });
+	return { routine: { ...r, stretches }, changes: all, tips: [] };
+}
 
 function stretchName(s: Stretch): string {
 	return s.name || 'Untitled stretch';
@@ -215,6 +296,7 @@ function laddered(r: Routine, s: Stretch, dir: 'easier' | 'harder', changes: str
  * With `only`, just the matching stretches change (one rehab area).
  */
 export function progressRoutine(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
+	if (r.progression === 'reps-load' && r.managed !== 'rehab') return progressRepsLoad(r, only);
 	const changes: string[] = [];
 	const tips: string[] = [];
 	const stretches = r.stretches.map((s) => {
@@ -246,6 +328,7 @@ export function progressRoutine(r: Routine, only?: (s: Stretch) => boolean): Dos
  * With `only`, just the matching stretches change and sets (which cover every move) stay.
  */
 export function easeRoutine(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
+	if (r.progression === 'reps-load' && r.managed !== 'rehab') return easeRepsLoad(r, only);
 	const sets = r.sets ?? 1;
 	if (sets > 1 && !only) {
 		return {
