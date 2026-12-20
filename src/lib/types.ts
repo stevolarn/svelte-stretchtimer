@@ -98,7 +98,7 @@ export interface Routine {
 	fallback?: 'micro' | 'gentle';
 	/**
 	 * how 'Step up' progresses: undefined = holds +5s, reps +2 up to 15; 'reps-load' (1HP TNET) = reps +2 up to 25,
-	 * then the load goes up a little (0.5 kg / 1 lb) and reps drop back to 15; offered at most once a week.
+	 * then the load goes up a little (0.5 kg / 1 lb) and reps drop back to 12; offered at most once a week.
 	 */
 	progression?: 'reps-load';
 	/** 'YYYY-MM-DD' the last "ready to progress?" prompt was answered, so it waits a fortnight */

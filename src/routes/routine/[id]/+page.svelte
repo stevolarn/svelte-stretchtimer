@@ -1127,7 +1127,7 @@
 				/>
 				<span class="muted small"
 					>{routine.progression === 'reps-load'
-						? 'Rep moves: +2 reps a step, up to 25. Then about 0.5 kg (1 lb) more load and back to 15. Offered at most weekly, after 4 days with pain at 3/10 or less. Holds stay as they are.'
+						? 'Rep moves: +2 reps a step, up to 25. Then about 0.5 kg (1 lb) more load and back to 12. Offered at most weekly, after 4 days with pain at 3/10 or less. Holds stay as they are.'
 						: 'Holds +5s and reps +2 a step, up to 15 reps.'}</span
 				>
 			</div>

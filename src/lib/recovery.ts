@@ -195,7 +195,7 @@ const REPS_FLOOR = 3;
 /** Reps-then-load: climb by this to the top, then a little more load and back to the bottom. */
 const RL_STEP = 2;
 const RL_TOP = 25;
-const RL_BOTTOM = 15;
+const RL_BOTTOM = 12;
 
 /**
  * A load string with a little more weight: '1 kg' → '1.5 kg', '2lb' → '3lb' (0.5 kg or 1 lb,
@@ -216,7 +216,7 @@ function stepLoad(load: string | undefined, dir: 1 | -1): string | null {
 	return load.slice(0, m.index) + text + load.slice(m.index + m[1].length);
 }
 
-/** Reps then load: +2 reps up to 25, then a little more load and back to 15. Holds stay as they are. */
+/** Reps then load: +2 reps up to 25, then a little more load and back to 12. Holds stay as they are. */
 function progressRepsLoad(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
 	const changes: string[] = [];
 	const tips: string[] = [];
@@ -240,8 +240,8 @@ function progressRepsLoad(r: Routine, only?: (s: Stretch) => boolean): DoseChang
 }
 
 /**
- * Reps then load, one step back for rep moves: 2 fewer reps (not below 15); at exactly 15 with a
- * weight, the previous step (one load step lighter at 25 reps); below 15, 2 fewer reps.
+ * Reps then load, one step back for rep moves: 2 fewer reps (not below 12); at exactly 12 with a
+ * weight, the previous step (one load step lighter at 25 reps); below 12, 2 fewer reps.
  * Holds ease the usual way; sets are dropped only when no move can ease.
  */
 function easeRepsLoad(r: Routine, only?: (s: Stretch) => boolean): DoseChange {
