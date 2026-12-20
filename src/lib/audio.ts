@@ -20,7 +20,7 @@ export interface BeepOptions {
 	delay?: number;
 }
 
-const BEEP_GAIN_BOOST = 1.35;
+const BEEP_GAIN_BOOST = 4;
 
 /** Play a single short oscillator tone. Safe to call before any user gesture
  *  (it will simply be silent until the context can run). */
