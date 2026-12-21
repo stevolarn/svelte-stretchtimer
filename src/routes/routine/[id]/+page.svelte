@@ -44,6 +44,7 @@
 	const routine = $derived(getRoutine(page.params.id ?? '') ?? null);
 	const timeline = $derived(routine ? buildTimeline(routine, settings) : []);
 	const total = $derived(timelineTotal(timeline));
+	const automaticBreak = $derived(settings.breaksEnabled ? Math.max(0, Math.round(routine?.breakSeconds ?? settings.breakSeconds)) : 0);
 	let showTimeline = $state(false);
 	/** Each segment with the clock time it starts at, for the timeline preview. */
 	const timelineRows = $derived.by(() => {
@@ -114,6 +115,10 @@
 	let editingId = $state<string | null>(null);
 	const editing = $derived(routine?.stretches.find((s) => s.id === editingId) ?? null);
 	const editingIndex = $derived(routine && editing ? routine.stretches.indexOf(editing) : -1);
+	let editingGroupId = $state<string | null>(null);
+	const editingGroup = $derived(groupOf(editingGroupId ?? undefined));
+	let editingRestId = $state<string | null>(null);
+	const editingRest = $derived(routine?.stretches.find((s) => s.id === editingRestId && clampRest(s.restAfter) > 0));
 	let showPicker = $state(false);
 	let editingPhotoUrl = $state<string | null>(null);
 
@@ -304,11 +309,10 @@
 
 	function makeRepeat(): void {
 		if (!routine || selected.length === 0) return;
-		groupMoves(routine, selected, 2);
+		editingGroupId = groupMoves(routine, selected, 2);
 		selecting = false;
 		selected = [];
 		saveAll();
-		showToast('Repeat added: set how many rounds');
 	}
 
 	function removeRepeat(id: string): void {
@@ -743,12 +747,6 @@
 		saveAll();
 	}
 
-	/** Up to two muscle names for a stretch row. */
-	function muscleText(s: Stretch): string {
-		const m = musclesFor(s);
-		return m.length ? ` · ${m.slice(0, 2).map((k) => muscleLabels[k]).join(', ')}` : '';
-	}
-
 	function toggleMuscle(s: Stretch, m: Muscle): void {
 		const current = new Set(musclesFor(s));
 		if (current.has(m)) current.delete(m);
@@ -780,6 +778,19 @@
 	<title>{routine ? `${routine.name || 'Untitled routine'} · Stretch & Recovery` : 'Routine · Stretch & Recovery'}</title>
 </svelte:head>
 
+{#snippet repeatIcon()}
+	<svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="m17 3 4 4-4 4M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 0 1-2 2H3" />
+	</svg>
+{/snippet}
+
+{#snippet restIcon()}
+	<svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+		<circle cx="12" cy="12" r="9" />
+		<path d="M10 8v8M14 8v8" />
+	</svg>
+{/snippet}
+
 {#if !routine}
 	<div class="card">
 		<p class="muted" style="margin: 0">This routine doesn’t exist any more.</p>
@@ -801,11 +812,11 @@
 			<strong>{formatSeconds(total)}</strong> total · {routine.stretches.length} stretch{routine.stretches.length === 1 ? '' : 'es'}
 		</p>
 		{#if timeline.length > 0}
-			<button class="btn small" type="button" aria-expanded={showTimeline} onclick={() => (showTimeline = !showTimeline)}>
+			<button class="btn small summary-action" type="button" aria-expanded={showTimeline} onclick={() => (showTimeline = !showTimeline)}>
 				{showTimeline ? 'Hide' : 'Timeline'}
 			</button>
 		{/if}
-		<button class="btn small" type="button" disabled={history.length === 0} onclick={undoEdit} title="Undo last edit">↶ Undo</button>
+		<button class="btn small summary-action" type="button" disabled={history.length === 0} onclick={undoEdit} title="Undo last edit">↶ Undo</button>
 	</div>
 	{#if showTimeline && timeline.length > 0}
 		<ol class="card timeline-list" aria-label="Timeline">
@@ -898,7 +909,7 @@
 	<div class="spread list-heading">
 		<h2>Stretches</h2>
 		{#if routine.stretches.length > 1}
-			<span class="muted small">Drag ⠿ to reorder</span>
+			<span class="muted small">Drag to reorder</span>
 		{/if}
 	</div>
 
@@ -919,6 +930,7 @@
 			{#each routine.stretches as s, i (s.id)}
 				{@const group = groupOf(s.groupId)}
 				{#if group && routine.stretches[i - 1]?.groupId !== group.id}
+					{@const roundRest = clampRest(group.restBetween)}
 					<li
 						class="group-head"
 						class:drop-before={drop?.mark === `head-${group.id}`}
@@ -938,28 +950,18 @@
 							onpointercancel={groupPointerCancel}
 							onkeydown={(e) => groupHandleKey(e, group.id)}>⠿</span
 						>
-						<span class="group-title">🔁 Repeat</span>
-						<Stepper
-							bind:value={() => clampRounds(group.rounds), (v) => (group.rounds = v)}
-							min={2}
-							max={20}
-							step={1}
-							label="Rounds"
-							format={(v) => `${v}×`}
-							onchange={saveAll}
-						/>
-						<button class="group-remove" type="button" onclick={() => removeRepeat(group.id)}>Ungroup</button>
-						<div class="group-rest">
-							<span class="muted small">Rest between rounds</span>
-							<Stepper
-								bind:value={() => clampRest(group.restBetween), (v) => setRoundRest(group, v)}
-								min={0}
-								max={600}
-								step={5}
-								label="Rest between rounds"
-								format={(v) => (v > 0 ? durationText(v) : 'Off')}
-							/>
-						</div>
+						<button class="block-summary group-summary" type="button" onclick={() => (editingGroupId = group.id)} aria-label={`Edit repeat, ${clampRounds(group.rounds)} rounds`}>
+							{@render repeatIcon()}
+							<span class="block-copy">
+								<span class="block-title">Repeat ×{clampRounds(group.rounds)}</span>
+								<span class="muted small">
+									{#if roundRest > 0}{durationText(roundRest)} between rounds
+									{:else if automaticBreak > 0}{durationText(automaticBreak)} default break
+									{:else}No rest between rounds{/if}
+								</span>
+							</span>
+							<span class="chevron" aria-hidden="true">›</span>
+						</button>
 					</li>
 				{/if}
 				<li
@@ -991,10 +993,10 @@
 						aria-pressed={selecting ? selected.includes(s.id) : undefined}
 						onclick={() => (selecting ? toggleSelected(s.id) : (editingId = s.id))}
 					>
-						<PhotoThumb photoId={s.photoId} iconKey={s.iconKey} name={s.name} size={56} rounded={10} />
+						<PhotoThumb photoId={s.photoId} iconKey={s.iconKey} name={s.name} size={48} rounded={8} />
 						<span class="st-copy">
 							<span class="st-name">{s.name || 'Untitled stretch'}</span>
-							<span class="st-meta muted small">{stretchDurationLabel(s)}{muscleText(s)}</span>
+							<span class="st-meta muted small">{stretchDurationLabel(s)}{s.load?.trim() ? ` · ${s.load.trim()}` : ''}</span>
 						</span>
 						{#if selecting}
 							<span class="select-mark" aria-hidden="true">{selected.includes(s.id) ? '✓' : ''}</span>
@@ -1020,21 +1022,15 @@
 								onpointercancel={restPointerCancel}
 								onkeydown={(e) => restHandleKey(e, i)}>⠿</span
 							>
-							<span class="rest-label">
-								☕ Rest
-								{#if !plays}<span class="muted small">drag ⠿ to place</span>
-								{:else if i === routine.stretches.length - 1}<span class="muted small">between sets</span>
-								{:else if lastOfGroup}<span class="muted small">after the repeat</span>{/if}
-							</span>
-							<Stepper
-								bind:value={() => clampRest(s.restAfter), (v) => setRest(s, v)}
-								min={5}
-								max={600}
-								step={5}
-								label="Rest"
-								format={durationText}
-							/>
-							<button class="rest-remove" type="button" aria-label="Remove rest" onclick={() => setRest(s, 0)}>✕</button>
+							<button class="block-summary rest-summary" type="button" onclick={() => (editingRestId = s.id)} aria-label={`Edit ${durationText(clampRest(s.restAfter))} rest after ${s.name || 'stretch'}`}>
+								{@render restIcon()}
+								<span class="block-copy">
+									<span class="block-title">Rest{plays && i === routine.stretches.length - 1 ? ' between sets' : plays && lastOfGroup ? ' after repeat' : ''}</span>
+									{#if !plays}<span class="muted small">Drag to place</span>{/if}
+								</span>
+								<span class="rest-duration">{durationText(clampRest(s.restAfter))}</span>
+								<span class="chevron" aria-hidden="true">›</span>
+							</button>
 						</div>
 					</li>
 				{/if}
@@ -1054,7 +1050,7 @@
 			<div class="add-row" class:drop-before={drop?.mark === 'end'}>
 				<button class="btn add-btn" onclick={() => (showPicker = true)}>＋ Stretch</button>
 				<button class="btn add-btn" onclick={addRest}>＋ Rest</button>
-				<button class="btn add-btn" onclick={startSelecting}>🔁 Repeat</button>
+				<button class="btn add-btn" onclick={startSelecting}>{@render repeatIcon()} Repeat</button>
 			</div>
 		{/if}
 	{/if}
@@ -1173,7 +1169,8 @@
 							<input type="time" value={time} onchange={(e) => setTime(i, e.currentTarget.value)} aria-label={`Time ${i + 1}`} />
 							{#if sched.days.length > 0}
 								<a class="btn small ghost" href={googleCalendarUrl(routine, time, settings, location.origin)} target="_blank" rel="noopener">
-									📅 Google Calendar
+								<svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>
+								Google Calendar
 								</a>
 							{/if}
 							<button type="button" class="icon-btn" aria-label={`Remove ${formatTime(time)}`} onclick={() => removeTime(i)}>✕</button>
@@ -1221,7 +1218,7 @@
 	<RoutineConsistency {routine} />
 
 	{#if routine.history?.length}
-		<details class="dose-history">
+		<details class="card disclosure dose-history">
 			<summary>Dose history</summary>
 			<ul>
 				{#each [...routine.history].reverse() as change}
@@ -1246,6 +1243,38 @@
 
 	{#if showPicker}
 		<StockStretchPicker existing={routine.stretches} onselect={handleSelectStock} oncustom={handleAddCustom} onclose={() => (showPicker = false)} />
+	{/if}
+
+	{#if editingGroup}
+		{@const group = editingGroup}
+		<Modal title="Edit repeat" onclose={() => (editingGroupId = null)}>
+			<div class="option-row block-editor-row">
+				<span class="option-title">Rounds</span>
+				<Stepper bind:value={() => clampRounds(group.rounds), (v) => (group.rounds = v)} min={2} max={20} step={1} label="Rounds" format={(v) => `${v}×`} onchange={saveAll} />
+			</div>
+			<div class="option-row block-editor-row">
+				<span class="option-title">Rest between rounds</span>
+				<Stepper bind:value={() => clampRest(group.restBetween), (v) => setRoundRest(group, v)} min={0} max={600} step={5} label="Rest between rounds" format={(v) => (v > 0 ? durationText(v) : 'Default')} />
+			</div>
+			<div class="block-editor-actions">
+				<button class="btn" onclick={() => { removeRepeat(group.id); editingGroupId = null; }}>Ungroup</button>
+				<button class="btn primary" onclick={() => (editingGroupId = null)}>Done</button>
+			</div>
+		</Modal>
+	{/if}
+
+	{#if editingRest}
+		{@const s = editingRest}
+		<Modal title="Edit rest" onclose={() => (editingRestId = null)}>
+			<div class="option-row block-editor-row">
+				<span class="option-title">Duration</span>
+				<Stepper bind:value={() => clampRest(s.restAfter), (v) => setRest(s, v)} min={5} max={600} step={5} label="Rest" format={durationText} />
+			</div>
+			<div class="block-editor-actions">
+				<button class="btn danger" onclick={() => { setRest(s, 0); editingRestId = null; }}>Remove rest</button>
+				<button class="btn primary" onclick={() => (editingRestId = null)}>Done</button>
+			</div>
+		</Modal>
 	{/if}
 
 	{#if editing}
@@ -1518,6 +1547,15 @@
 		margin: 0;
 		font-size: 0.92rem;
 	}
+	.summary-action {
+		border-color: transparent;
+		background: transparent;
+		color: var(--muted);
+		padding-inline: 0.35rem;
+	}
+	.summary-action[aria-expanded='true'] {
+		color: var(--accent);
+	}
 	.timeline-list {
 		list-style: none;
 		margin: -0.3rem 0 1rem;
@@ -1611,11 +1649,7 @@
 		gap: 0.5rem;
 	}
 	.dose-history {
-		margin-top: 1.2rem;
-	}
-	.dose-history summary {
-		cursor: pointer;
-		font-weight: 600;
+		margin: 0 0 0.6rem;
 	}
 	.dose-history ul {
 		margin: 0.4rem 0 0;
@@ -1768,7 +1802,7 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: 0.4rem;
 	}
 
 	.st-item {
@@ -1793,9 +1827,6 @@
 	.group-head.dragging,
 	.st-item.in-dragged-group {
 		opacity: 0.55;
-	}
-	.group-handle {
-		margin: 0 -0.3rem 0 -0.4rem;
 	}
 	.st-item.dragging {
 		opacity: 0.55;
@@ -1826,8 +1857,8 @@
 		min-width: 0;
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		padding: 0.55rem 0.75rem 0.55rem 0;
+		gap: 0.65rem;
+		padding: 0.45rem 0.65rem 0.45rem 0;
 		background: none;
 		border: none;
 		color: inherit;
@@ -1848,68 +1879,78 @@
 		font-weight: 650;
 		line-height: 1.25;
 	}
+	.st-meta {
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
 
 	.group-head {
 		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.2rem 0 0.2rem 0.75rem;
-		border-left: 3px solid var(--accent);
-		border-top-right-radius: 12px;
+		align-items: stretch;
+		background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+		border-left: 2px solid color-mix(in srgb, var(--accent) 65%, var(--border));
+		border-radius: 0 9px 9px 0;
+		margin-top: 0.25rem;
 	}
-	.group-head {
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-	/* Tighter rounds stepper so handle, title, rounds and Ungroup share one row on phones. */
-	.group-head > :global(.stepper button) {
-		width: 2rem;
-	}
-	.group-remove {
-		white-space: nowrap;
-	}
-	.group-rest {
-		flex-basis: 100%;
+	.block-summary {
+		flex: 1;
+		min-width: 0;
+		min-height: 44px;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.6rem;
+		gap: 0.5rem;
+		padding: 0.45rem 0.65rem 0.45rem 0;
+		border: none;
+		background: transparent;
+		font: inherit;
+		color: var(--text);
+		text-align: left;
+		cursor: pointer;
+		border-radius: 0 9px 9px 0;
 	}
-	.group-title {
+	.block-copy {
 		flex: 1;
-		white-space: nowrap;
-		font-size: 0.85rem;
-		font-weight: 800;
+		min-width: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.1rem 0.6rem;
+		line-height: 1.3;
+	}
+	.block-title {
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+	.group-summary .block-title, .group-summary .row-icon {
 		color: var(--accent);
 	}
-	.group-remove {
-		border: 0;
-		background: transparent;
-		color: var(--muted);
-		font: inherit;
-		font-size: 0.78rem;
-		font-weight: 700;
-		cursor: pointer;
-	}
-	.group-remove:hover {
-		color: var(--danger);
+	.row-icon {
+		width: 1.1rem;
+		height: 1.1rem;
+		flex-shrink: 0;
 	}
 	.st-item.in-group,
 	.rest-slot.in-group {
-		margin-left: 0.75rem;
+		margin-left: 0.65rem;
 		position: relative;
+	}
+	.st-item.in-group {
+		border: 0;
+		border-bottom: 1px solid var(--border);
+		background: transparent;
+		border-radius: 0;
+	}
+	.st-item.in-group.group-end {
+		border-bottom-color: transparent;
 	}
 	.st-item.in-group::before,
 	.rest-slot.in-group::before {
 		content: '';
 		position: absolute;
-		left: calc(-0.75rem - 1px);
-		top: -0.5rem;
-		bottom: -0.5rem;
-		border-left: 3px solid var(--accent);
-	}
-	.rest-slot.in-group::before {
-		left: -0.75rem;
+		left: -0.65rem;
+		top: -0.4rem;
+		bottom: -0.4rem;
+		border-left: 2px solid color-mix(in srgb, var(--accent) 65%, var(--border));
 	}
 	.st-item.in-group.group-end:not(:has(+ .rest-slot.in-group))::before,
 	.rest-slot.in-group:not(:has(+ .st-item.in-group))::before {
@@ -1937,10 +1978,19 @@
 	}
 	.add-row {
 		display: flex;
-		gap: 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--surface);
+		margin: 0.65rem 0 1.1rem;
 	}
 	.add-row .add-btn {
 		flex: 1;
+		min-width: 0;
+		border: 0;
+		border-radius: 0;
+	}
+	.add-row .add-btn + .add-btn {
+		border-left: 1px solid var(--border);
 	}
 	.select-bar {
 		display: flex;
@@ -1957,7 +2007,7 @@
 	.rest-slot {
 		display: flex;
 		justify-content: center;
-		margin: -0.25rem 0;
+		margin: 0.1rem 0;
 	}
 	.st-item.rest-target {
 		box-shadow: 0 3px 0 0 var(--accent);
@@ -1968,51 +2018,36 @@
 	.rest-row.idle {
 		opacity: 0.7;
 	}
-	.rest-handle {
-		align-self: stretch;
-		margin: -0.35rem 0 -0.35rem -0.5rem;
-	}
-	.rest-label {
-		display: flex;
-		flex-direction: column;
-		line-height: 1.2;
-	}
 	.rest-row {
 		display: flex;
-		align-items: center;
-		gap: 0.6rem;
+		align-items: stretch;
 		width: 100%;
-		padding: 0.35rem 0.5rem;
-		border: 1px dashed var(--border);
-		border-radius: 12px;
+		border-radius: 9px;
 		background: var(--surface-2);
 	}
-	.rest-label {
-		flex: 1;
-		font-size: 0.85rem;
-		font-weight: 700;
-	}
-	.rest-remove {
-		width: 2rem;
-		height: 2rem;
-		border: 0;
-		border-radius: 999px;
-		background: transparent;
+	.rest-summary .row-icon {
 		color: var(--muted);
-		font: inherit;
-		cursor: pointer;
 	}
-	.rest-remove:hover {
-		color: var(--danger);
+	.rest-duration {
+		font-size: 0.9rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.block-editor-row {
+		border-bottom: 1px solid var(--border);
+	}
+	.block-editor-actions {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-top: 0.9rem;
 	}
 	.add-btn {
-		width: 100%;
-		margin: 0.6rem 0 1.2rem;
-		border-style: dashed;
 		background: transparent;
 		color: var(--accent);
-		font-weight: 700;
-		padding: 0.75rem;
+		font-weight: 600;
+		padding: 0.65rem 0.25rem;
 	}
 
 	.danger-zone {
@@ -2023,8 +2058,11 @@
 
 	.play-bar {
 		position: sticky;
-		bottom: calc(4.4rem + env(safe-area-inset-bottom));
+		bottom: calc(3.6rem + max(0.45rem, env(safe-area-inset-bottom)));
 		margin-top: 1rem;
+		margin-inline: -0.9rem;
+		padding: 0.35rem 0.9rem;
+		background: var(--bg);
 		z-index: 5;
 		display: flex;
 		justify-content: center;

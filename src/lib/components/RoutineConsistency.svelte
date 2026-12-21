@@ -73,7 +73,7 @@
 					</span>
 				{/if}
 			</div>
-			{#if c.streak > 0}<p class="streak small">🔥 {streakText}</p>{/if}
+			{#if c.streak > 0}<p class="streak small">{streakText}</p>{/if}
 
 			<div class="stats">
 				<div><strong>{c.last7}</strong><span class="muted small">last 7 days</span></div>
