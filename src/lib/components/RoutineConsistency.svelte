@@ -56,101 +56,110 @@
 	const feelText = { easy: 'Easy', right: 'About right', hard: 'Hard' } as const;
 </script>
 
-<section class="card consistency" aria-labelledby="consistency-title">
-	<h2 id="consistency-title">Consistency</h2>
-	{#if c.total === 0 && log.length === 0}
-		<p class="muted small" style="margin: 0">No plays yet. Your history and how often you play it will show here.</p>
-	{:else}
-		<div class="headline">
-			{#if c.rate !== null}
-				<span class="big" class:good={c.rate >= 0.8}>{Math.round(c.rate * 100)}%</span>
-				<span class="muted small">of planned plays in the last 4 weeks ({c.done} of {c.planned})</span>
-			{:else}
-				<span class="big">{c.perWeek}</span>
-				<span class="muted small">
-					plays a week on average (last 4 weeks){#if !c.plan} · set a schedule above to track how often you hit it{/if}
-				</span>
-			{/if}
-		</div>
-		{#if c.streak > 0}<p class="streak small">🔥 {streakText}</p>{/if}
+<details class="card consistency">
+	<summary>Consistency</summary>
+	<div class="consistency-body">
+		{#if c.total === 0 && log.length === 0}
+			<p class="muted small" style="margin: 0">No plays yet. Your history and how often you play it will show here.</p>
+		{:else}
+			<div class="headline">
+				{#if c.rate !== null}
+					<span class="big" class:good={c.rate >= 0.8}>{Math.round(c.rate * 100)}%</span>
+					<span class="muted small">of planned plays in the last 4 weeks ({c.done} of {c.planned})</span>
+				{:else}
+					<span class="big">{c.perWeek}</span>
+					<span class="muted small">
+						plays a week on average (last 4 weeks){#if !c.plan} · set a schedule above to track how often you hit it{/if}
+					</span>
+				{/if}
+			</div>
+			{#if c.streak > 0}<p class="streak small">🔥 {streakText}</p>{/if}
 
-		<div class="stats">
-			<div><strong>{c.last7}</strong><span class="muted small">last 7 days</span></div>
-			<div><strong>{c.last30}</strong><span class="muted small">last 30 days</span></div>
-			<div><strong>{lastText}</strong><span class="muted small">last played</span></div>
-		</div>
+			<div class="stats">
+				<div><strong>{c.last7}</strong><span class="muted small">last 7 days</span></div>
+				<div><strong>{c.last30}</strong><span class="muted small">last 30 days</span></div>
+				<div><strong>{lastText}</strong><span class="muted small">last played</span></div>
+			</div>
 
-		<div class="grid" role="img" aria-label="Plays per day, last five weeks">
-			{#each ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as d, i (i)}<span class="grid-head muted">{d}</span>{/each}
-			{#each grid as row, w (w)}
-				{#each row as day (day.key)}
-					<span
-						class="cell"
-						class:played={day.plays > 0}
-						class:met={day.plays >= day.target}
-						class:missed={day.scheduled && day.plays < day.target && day.key < today}
-						class:planned={day.scheduled && day.key >= today && day.plays < day.target}
-						class:future={day.key > today}
-						class:today={day.key === today}
-						title={`${dayLabel(day.key)}: ${day.plays} play${day.plays === 1 ? '' : 's'}${day.scheduled ? ' (scheduled)' : ''}`}
-					>{day.plays > 1 ? day.plays : ''}</span>
+			<div class="grid" role="img" aria-label="Plays per day, last five weeks">
+				{#each ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as d, i (i)}<span class="grid-head muted">{d}</span>{/each}
+				{#each grid as row, w (w)}
+					{#each row as day (day.key)}
+						<span
+							class="cell"
+							class:played={day.plays > 0}
+							class:met={day.plays >= day.target}
+							class:missed={day.scheduled && day.plays < day.target && day.key < today}
+							class:planned={day.scheduled && day.key >= today && day.plays < day.target}
+							class:future={day.key > today}
+							class:today={day.key === today}
+							title={`${dayLabel(day.key)}: ${day.plays} play${day.plays === 1 ? '' : 's'}${day.scheduled ? ' (scheduled)' : ''}`}
+						>{day.plays > 1 ? day.plays : ''}</span>
+					{/each}
 				{/each}
-			{/each}
-		</div>
-		<div class="legend muted small">
-			<span><i class="cell played met"></i> Played</span>
-			{#if routine.schedule}<span><i class="cell missed"></i> Missed</span><span><i class="cell planned"></i> Coming up</span>{/if}
-		</div>
+			</div>
+			<div class="legend muted small">
+				<span><i class="cell played met"></i> Played</span>
+				{#if routine.schedule}<span><i class="cell missed"></i> Missed</span><span><i class="cell planned"></i> Coming up</span>{/if}
+			</div>
 
-		<div class="bars" role="img" aria-label="Plays per week, last eight weeks">
-			{#each c.weeks as wk, i (wk.from)}
-				<div class="bar-col">
-					<div class="bar-track">
-						{#if wk.target}<span class="bar-goal" style="bottom: {(wk.target / barMax) * 100}%"></span>{/if}
-						<span class="bar" class:met={wk.target !== null && wk.plays >= wk.target} style="height: {(wk.plays / barMax) * 100}%"></span>
+			<div class="bars" role="img" aria-label="Plays per week, last eight weeks">
+				{#each c.weeks as wk, i (wk.from)}
+					<div class="bar-col">
+						<div class="bar-track">
+							{#if wk.target}<span class="bar-goal" style="bottom: {(wk.target / barMax) * 100}%"></span>{/if}
+							<span class="bar" class:met={wk.target !== null && wk.plays >= wk.target} style="height: {(wk.plays / barMax) * 100}%"></span>
+						</div>
+						<span class="bar-num small">{wk.plays}</span>
+						<span class="bar-label muted">{i === c.weeks.length - 1 ? 'Now' : shortDate(wk.from)}</span>
 					</div>
-					<span class="bar-num small">{wk.plays}</span>
-					<span class="bar-label muted">{i === c.weeks.length - 1 ? 'Now' : shortDate(wk.from)}</span>
-				</div>
-			{/each}
-		</div>
-		<p class="muted small" style="margin: 0.2rem 0 0">Plays a week{c.plan ? ' · line = planned' : ''}</p>
-
-		<details class="history">
-			<summary>History ({log.length})</summary>
-			<ul>
-				{#each log.slice(0, shown) as s (s.at)}
-					<li>
-						<span class="h-date">{dayLabel(s.date)} <span class="muted">{timeOf(s.at)}</span></span>
-						<span class="h-meta muted small">
-							{formatSeconds(s.seconds)}
-							{#if s.partial} · ended early{/if}
-							{#if s.gentle} · gentle{/if}
-							{#if s.feel} · {feelText[s.feel]}{/if}
-						</span>
-					</li>
 				{/each}
-			</ul>
-			{#if log.length > shown}
-				<button class="btn small" type="button" onclick={() => (shown += 30)}>Show more ({log.length - shown} left)</button>
-			{/if}
-			{#if c.total > log.filter((s) => !s.partial).length}
-				<p class="muted small">Some older plays were recorded before the detailed log and only count toward the totals.</p>
-			{/if}
-		</details>
-	{/if}
-</section>
+			</div>
+			<p class="muted small" style="margin: 0.2rem 0 0">Plays a week{c.plan ? ' · line = planned' : ''}</p>
+
+			<details class="history">
+				<summary>History ({log.length})</summary>
+				<ul>
+					{#each log.slice(0, shown) as s (s.at)}
+						<li>
+							<span class="h-date">{dayLabel(s.date)} <span class="muted">{timeOf(s.at)}</span></span>
+							<span class="h-meta muted small">
+								{formatSeconds(s.seconds)}
+								{#if s.partial} · ended early{/if}
+								{#if s.gentle} · gentle{/if}
+								{#if s.feel} · {feelText[s.feel]}{/if}
+							</span>
+						</li>
+					{/each}
+				</ul>
+				{#if log.length > shown}
+					<button class="btn small" type="button" onclick={() => (shown += 30)}>Show more ({log.length - shown} left)</button>
+				{/if}
+				{#if c.total > log.filter((s) => !s.partial).length}
+					<p class="muted small">Some older plays were recorded before the detailed log and only count toward the totals.</p>
+				{/if}
+			</details>
+		{/if}
+	</div>
+</details>
 
 <style>
 	.consistency {
-		margin-bottom: 1.2rem;
+		margin-bottom: 0.6rem;
+		padding: 0 0.9rem;
+	}
+	.consistency summary {
+		cursor: pointer;
+		min-height: 48px;
+		padding: 0.7rem 0;
+		font-weight: 650;
+	}
+	.consistency-body {
+		padding: 0.4rem 0 0.9rem;
+		border-top: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
 		gap: 0.7rem;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.05rem;
 	}
 	.headline {
 		display: flex;
@@ -211,10 +220,10 @@
 		background: var(--ok);
 	}
 	.cell.missed {
-		box-shadow: inset 0 0 0 2px var(--danger);
+		box-shadow: inset 0 0 0 2px var(--muted);
 	}
 	.cell.planned {
-		box-shadow: inset 0 0 0 2px var(--muted);
+		border: 1px dashed var(--muted);
 		background: transparent;
 	}
 	.cell.future:not(.planned) {

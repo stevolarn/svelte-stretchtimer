@@ -71,7 +71,7 @@
 	}
 	.stepper button:hover:not(:disabled) {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.stepper button:active:not(:disabled) {
 		transform: scale(0.95);

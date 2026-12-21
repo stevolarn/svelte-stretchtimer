@@ -823,12 +823,6 @@
 			<li class="tl-end"><span class="tl-at">{formatSeconds(total)}</span><span class="tl-name">Done</span></li>
 		</ol>
 	{/if}
-	{#if routine.stretches.length > 0}
-		<div class="muscle-summary">
-			<span class="muted small">Muscles worked</span>
-			<MuscleChips {routine} limit={8} />
-		</div>
-	{/if}
 
 	{#if easing && easePlan}
 		<section class="card progress-card ease-card" aria-labelledby="ease-title">
@@ -900,20 +894,6 @@
 		</section>
 	{/if}
 
-	{#if routine.managed !== 'rehab' && routine.stretches.length > 0}
-		<div class="card dose-row">
-			<div class="dose-text">
-				<span class="set-label">Dose</span>
-				<span class="muted small"
-					>{daysAtDose === null ? 'Step every move at once' : `${daysAtDose} ${daysAtDose === 1 ? 'day' : 'days'} at this dose`}</span
-				>
-			</div>
-			<div class="dose-buttons">
-				<button class="btn small" type="button" aria-label="Make the routine easier: about a quarter less" onclick={() => quickDose('down')}>− Easier</button>
-				<button class="btn small" type="button" aria-label={routine.progression === 'reps-load' ? 'Make the routine harder: 2 more reps, or more load at 25' : 'Make the routine harder: holds 5 seconds longer, 2 more reps'} onclick={() => quickDose('up')}>Harder ＋</button>
-			</div>
-		</div>
-	{/if}
 
 	<div class="spread list-heading">
 		<h2>Stretches</h2>
@@ -1079,140 +1059,164 @@
 		{/if}
 	{/if}
 
-	<section class="card options-card">
-		<div class="option-row">
-			<div class="option-copy">
-				<span class="option-title">Rest</span>
-				<span class="muted small">Between stretches and sides</span>
-			</div>
-			<Stepper
-				bind:value={() => routine.breakSeconds ?? settings.breakSeconds, (v) => (routine.breakSeconds = v)}
-				min={0}
-				max={300}
-				step={5}
-				label="Rest"
-				format={(v) => (v === 0 ? 'Off' : durationText(v))}
-				onchange={saveAll}
-			/>
-		</div>
-		<div class="option-row">
-			<div class="option-copy">
-				<span class="option-title">Sets</span>
-				<span class="muted small">{(routine.sets ?? 1) <= 1 ? 'Play through once' : `Repeat everything ${routine.sets}×`}</span>
-			</div>
-			<Stepper
-				bind:value={() => routine.sets ?? 1, (v) => (routine.sets = v)}
-				min={1}
-				max={20}
-				step={1}
-				label="Sets"
-				suffix="×"
-				onchange={saveAll}
-			/>
-		</div>
-		{#if routine.managed !== 'rehab'}
-			<div class="cue-field">
-				<span class="option-title">Progression</span>
-				<Segmented
-					value={routine.progression ?? 'standard'}
-					options={[
-						{ value: 'standard', label: 'Small steps' },
-						{ value: 'reps-load', label: 'Reps, then load' }
-					]}
-					label="Progression"
-					onchange={(v) => {
-						routine.progression = v === 'reps-load' ? 'reps-load' : undefined;
-						saveAll();
-					}}
-				/>
-				<span class="muted small"
-					>{routine.progression === 'reps-load'
-						? 'Rep moves: +2 reps a step, up to 25. Then about 0.5 kg (1 lb) more load and back to 12. Offered at most weekly, after 4 days with pain at 3/10 or less. Holds stay as they are.'
-						: 'Holds +5s and reps +2 a step, up to 15 reps.'}</span
-				>
-			</div>
-		{/if}
-	</section>
+	{#if routine.stretches.length > 0}
+		<details class="card disclosure">
+			<summary>Muscles worked</summary>
+			<MuscleChips {routine} limit={8} />
+		</details>
+	{/if}
 
-	<section class="card options-card schedule-card">
-		<div class="option-row">
-			<div class="option-copy">
-				<span class="option-title">Schedule</span>
-				<span class="muted small">
-					{#if routine.schedule}
-						{scheduleLabel(routine.schedule)}
-					{:else if routine.frequency?.per === 'week'}
-						{frequencyLabel(routine.frequency)}, any days
-					{:else}
-						Not scheduled
-					{/if}
-				</span>
-			</div>
-		</div>
-		<Segmented value={scheduleMode} options={scheduleOptions} label="Schedule" onchange={setScheduleMode} />
-		{#if routine.schedule}
-			{@const sched = routine.schedule}
-			<div class="day-chips" role="group" aria-label="Days">
-				{#each weekdayChips as [day, letter] (day)}
-					<button
-						type="button"
-						class="day-chip"
-						class:on={sched.days.includes(day)}
-						aria-pressed={sched.days.includes(day)}
-						aria-label={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day]}
-						onclick={() => toggleDay(day)}>{letter}</button
-					>
-				{/each}
-			</div>
-			<div class="time-list">
-				{#each sched.times as time, i (time)}
-					<div class="time-row">
-						<input type="time" value={time} onchange={(e) => setTime(i, e.currentTarget.value)} aria-label={`Time ${i + 1}`} />
-						{#if sched.days.length > 0}
-							<a class="btn small ghost" href={googleCalendarUrl(routine, time, settings, location.origin)} target="_blank" rel="noopener">
-								📅 Google Calendar
-							</a>
-						{/if}
-						<button type="button" class="icon-btn" aria-label={`Remove ${formatTime(time)}`} onclick={() => removeTime(i)}>✕</button>
-					</div>
-				{/each}
-				<button type="button" class="btn small" onclick={addTime}>＋ Add a time</button>
-				<p class="muted small" style="margin: 0">
-					{sched.times.length === 0
-						? 'No times: once a day, whenever suits you.'
-						: `${sched.times.length} play${sched.times.length === 1 ? '' : 's'} on each of these days. Add each time to your calendar for an alarm.`}
-				</p>
-			</div>
-		{:else if routine.frequency?.per === 'week'}
-			{@const freq = routine.frequency}
+	<details class="card options-card disclosure">
+		<summary>Routine settings <span class="muted small">{routine.sets ?? 1}× · {settings.breaksEnabled ? durationText(routine.breakSeconds ?? settings.breakSeconds) + ' rest' : 'No auto rest'}</span></summary>
+		<div class="disclosure-body">
 			<div class="option-row">
 				<div class="option-copy">
-					<span class="option-title">Times a week</span>
-					<span class="muted small">Shows in Up next until you’ve hit it</span>
+					<span class="option-title">Rest</span>
+					<span class="muted small">Between stretches and sides</span>
 				</div>
-				<Stepper bind:value={freq.times} min={1} max={7} step={1} label="Times a week" suffix="×" onchange={saveAll} />
-			</div>
-		{/if}
-		<label class="cue-field">
-			<span class="option-title">Habit cue</span>
-			<span class="cue-input">
-				<span class="muted">After I</span>
-				<input
-					type="text"
-					value={routine.cue ?? ''}
-					oninput={(e) => setCue(e.currentTarget.value)}
-					placeholder="pour my morning coffee"
-					maxlength="60"
+				<Stepper
+					bind:value={() => routine.breakSeconds ?? settings.breakSeconds, (v) => (routine.breakSeconds = v)}
+					min={0}
+					max={300}
+					step={5}
+					label="Rest"
+					format={(v) => (v === 0 ? 'Off' : durationText(v))}
+					onchange={saveAll}
 				/>
-			</span>
-			<span class="muted small">Tie it to something you already do every day — it’s the cue to start.</span>
-		</label>
-		<div class="cue-field">
-			<span class="option-title">If I can’t, I’ll do</span>
-			<Segmented value={routine.fallback ?? 'micro'} options={fallbackOptions} label="If I can’t, I’ll do" onchange={setFallback} />
-			<span class="muted small">Plan B for a busy or sore day. A little still keeps the habit going.</span>
+			</div>
+			<div class="option-row">
+				<div class="option-copy">
+					<span class="option-title">Sets</span>
+					<span class="muted small">{(routine.sets ?? 1) <= 1 ? 'Play through once' : `Repeat everything ${routine.sets}×`}</span>
+				</div>
+				<Stepper
+					bind:value={() => routine.sets ?? 1, (v) => (routine.sets = v)}
+					min={1}
+					max={20}
+					step={1}
+					label="Sets"
+					suffix="×"
+					onchange={saveAll}
+				/>
+			</div>
+			{#if routine.managed !== 'rehab' && routine.stretches.length > 0}
+				<div class="dose-row">
+					<div class="dose-text">
+						<span class="set-label">Dose</span>
+						<span class="muted small"
+							>{daysAtDose === null ? 'Step every move at once' : `${daysAtDose} ${daysAtDose === 1 ? 'day' : 'days'} at this dose`}</span
+						>
+					</div>
+					<div class="dose-buttons">
+						<button class="btn small" type="button" aria-label="Make the routine easier: about a quarter less" onclick={() => quickDose('down')}>− Easier</button>
+						<button class="btn small" type="button" aria-label={routine.progression === 'reps-load' ? 'Make the routine harder: 2 more reps, or more load at 25' : 'Make the routine harder: holds 5 seconds longer, 2 more reps'} onclick={() => quickDose('up')}>Harder ＋</button>
+					</div>
+				</div>
+			{/if}
+
+			{#if routine.managed !== 'rehab'}
+				<div class="cue-field">
+					<span class="option-title">Progression</span>
+					<Segmented
+						value={routine.progression ?? 'standard'}
+						options={[
+							{ value: 'standard', label: 'Small steps' },
+							{ value: 'reps-load', label: 'Reps, then load' }
+						]}
+						label="Progression"
+						onchange={(v) => {
+							routine.progression = v === 'reps-load' ? 'reps-load' : undefined;
+							saveAll();
+						}}
+					/>
+					<span class="muted small"
+						>{routine.progression === 'reps-load'
+							? 'Rep moves: +2 reps a step, up to 25. Then about 0.5 kg (1 lb) more load and back to 12. Offered at most weekly, after 4 days with pain at 3/10 or less. Holds stay as they are.'
+							: 'Holds +5s and reps +2 a step, up to 15 reps.'}</span
+					>
+				</div>
+			{/if}
 		</div>
-	</section>
+	</details>
+
+	<details class="card options-card disclosure">
+		<summary>Schedule
+			<span class="muted small">
+				{#if routine.schedule}
+					{scheduleLabel(routine.schedule)}
+				{:else if routine.frequency?.per === 'week'}
+					{frequencyLabel(routine.frequency)}, any days
+				{:else}
+					Not scheduled
+				{/if}
+			</span>
+		</summary>
+		<div class="schedule-card disclosure-body">
+			<Segmented value={scheduleMode} options={scheduleOptions} label="Schedule" onchange={setScheduleMode} />
+			{#if routine.schedule}
+				{@const sched = routine.schedule}
+				<div class="day-chips" role="group" aria-label="Days">
+					{#each weekdayChips as [day, letter] (day)}
+						<button
+							type="button"
+							class="day-chip"
+							class:on={sched.days.includes(day)}
+							aria-pressed={sched.days.includes(day)}
+							aria-label={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day]}
+							onclick={() => toggleDay(day)}>{letter}</button
+						>
+					{/each}
+				</div>
+				<div class="time-list">
+					{#each sched.times as time, i (time)}
+						<div class="time-row">
+							<input type="time" value={time} onchange={(e) => setTime(i, e.currentTarget.value)} aria-label={`Time ${i + 1}`} />
+							{#if sched.days.length > 0}
+								<a class="btn small ghost" href={googleCalendarUrl(routine, time, settings, location.origin)} target="_blank" rel="noopener">
+									📅 Google Calendar
+								</a>
+							{/if}
+							<button type="button" class="icon-btn" aria-label={`Remove ${formatTime(time)}`} onclick={() => removeTime(i)}>✕</button>
+						</div>
+					{/each}
+					<button type="button" class="btn small" onclick={addTime}>＋ Add a time</button>
+					<p class="muted small" style="margin: 0">
+						{sched.times.length === 0
+							? 'No times: once a day, whenever suits you.'
+							: `${sched.times.length} play${sched.times.length === 1 ? '' : 's'} on each of these days. Add each time to your calendar for an alarm.`}
+					</p>
+				</div>
+			{:else if routine.frequency?.per === 'week'}
+				{@const freq = routine.frequency}
+				<div class="option-row">
+					<div class="option-copy">
+						<span class="option-title">Times a week</span>
+						<span class="muted small">Shows in Up next until you’ve hit it</span>
+					</div>
+					<Stepper bind:value={freq.times} min={1} max={7} step={1} label="Times a week" suffix="×" onchange={saveAll} />
+				</div>
+			{/if}
+			<label class="cue-field">
+				<span class="option-title">Habit cue</span>
+				<span class="cue-input">
+					<span class="muted">After I</span>
+					<input
+						type="text"
+						value={routine.cue ?? ''}
+						oninput={(e) => setCue(e.currentTarget.value)}
+						placeholder="pour my morning coffee"
+						maxlength="60"
+					/>
+				</span>
+				<span class="muted small">Tie it to something you already do every day — it’s the cue to start.</span>
+			</label>
+			<div class="cue-field">
+				<span class="option-title">If I can’t, I’ll do</span>
+				<Segmented value={routine.fallback ?? 'micro'} options={fallbackOptions} label="If I can’t, I’ll do" onchange={setFallback} />
+				<span class="muted small">Plan B for a busy or sore day. A little still keeps the habit going.</span>
+			</div>
+		</div>
+	</details>
 
 	<RoutineConsistency {routine} />
 
@@ -1563,7 +1567,7 @@
 
 	.options-card {
 		padding: 0.2rem 0.9rem;
-		margin-bottom: 1.2rem;
+		margin-bottom: 0.6rem;
 	}
 
 	.option-row {
@@ -1581,9 +1585,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.7rem;
-		padding-bottom: 0.9rem;
+		padding-top: 0.7rem;
 	}
-	.dose-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+	.dose-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 0; border-top: 1px solid var(--border); }
 	.dose-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
 	.dose-text .set-label { font-weight: 600; }
 	.dose-buttons { display: flex; gap: 0.4rem; }
@@ -1641,7 +1645,6 @@
 		flex: 1;
 		min-width: 0;
 	}
-	.schedule-card .option-row + .option-row,
 	.schedule-card .option-row:not(:first-child) {
 		border-top: 1px solid var(--border);
 	}
@@ -1651,7 +1654,7 @@
 		gap: 0.35rem;
 	}
 	.day-chip {
-		height: 2.4rem;
+		min-height: 44px;
 		border-radius: 999px;
 		border: 1px solid var(--border);
 		background: var(--surface);
@@ -1663,7 +1666,7 @@
 	.day-chip.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.time-list {
 		display: flex;
@@ -1698,10 +1701,27 @@
 		font-weight: 650;
 	}
 
-	.muscle-summary {
-		display: grid;
-		gap: 0.35rem;
-		margin: -0.25rem 0 1rem;
+	.disclosure {
+		padding: 0 0.9rem;
+		margin: 0 0 0.6rem;
+	}
+	.disclosure summary {
+		cursor: pointer;
+		min-height: 48px;
+		padding: 0.7rem 0;
+		font-weight: 650;
+	}
+	.disclosure summary .small {
+		display: block;
+		font-weight: 400;
+		margin-left: 1rem;
+	}
+	.disclosure[open] {
+		padding-bottom: 0.9rem;
+	}
+	.disclosure-body {
+		border-top: 1px solid var(--border);
+		padding-top: 0.2rem;
 	}
 	.muscle-pick {
 		display: flex;
@@ -1722,7 +1742,7 @@
 	.muscle-toggle.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #ffffff;
+		color: var(--on-accent);
 	}
 	.list-heading {
 		align-items: baseline;
@@ -1907,7 +1927,7 @@
 		flex: none;
 		border: 2px solid var(--border);
 		border-radius: 999px;
-		color: #fff;
+		color: var(--on-accent);
 		font-size: 0.8rem;
 		font-weight: 800;
 	}
@@ -2019,11 +2039,12 @@
 		pointer-events: auto;
 		width: 100%;
 		max-width: 420px;
-		padding: 0.85rem 1.2rem;
-		font-size: 1.05rem;
-		font-weight: 800;
+		padding: 0.65rem 1.2rem;
+		min-height: 48px;
+		font-size: 1rem;
+		font-weight: 650;
 		border-radius: 14px;
-		box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent);
+		box-shadow: none;
 	}
 
 	/* ---- Edit sheet ---- */
@@ -2037,7 +2058,7 @@
 	}
 	.sheet-visual :global(svg),
 	.sheet-visual img {
-		width: min(100%, 260px) !important;
+		width: min(100%, 170px) !important;
 	}
 	.sheet-visual img {
 		aspect-ratio: 5 / 4;

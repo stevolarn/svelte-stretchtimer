@@ -66,11 +66,11 @@
 	}
 	.pain-row {
 		display: grid;
-		grid-template-columns: repeat(11, 1fr);
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 		gap: 0.2rem;
 	}
 	.pain-btn {
-		aspect-ratio: 1;
+		min-height: 44px;
 		min-width: 0;
 		padding: 0;
 		border-radius: 8px;
@@ -106,6 +106,6 @@
 	.pain-btn.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 </style>

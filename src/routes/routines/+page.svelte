@@ -24,8 +24,7 @@
 	import StretchDetailModal from '$lib/components/StretchDetailModal.svelte';
 	import { stretchDurationLabel } from '$lib/timeline';
 	import { formatSeconds } from '$lib/time';
-	import { lastPlayedAt, playedAgo } from '$lib/sessions';
-	import { routineConsistency } from '$lib/consistency';
+	import { lastPlayedAt } from '$lib/sessions';
 	import { type Routine, type Stretch } from '$lib/types';
 	import StarterList from '$lib/components/StarterList.svelte';
 	import RoutineWizard from '$lib/components/RoutineWizard.svelte';
@@ -108,6 +107,7 @@
 	let query = $state(remembered(routineFilters, 'query', ''));
 	let sort = $state<'played' | 'schedule' | 'recent' | 'name' | 'duration'>(remembered(routineFilters, 'sort', 'played'));
 	let menuFor = $state<string | null>(null);
+	let showFilterSheet = $state(false);
 	let show = $state<'all' | 'sore' | 'scheduled' | 'unscheduled' | 'short' | 'long'>(remembered(routineFilters, 'show', 'all'));
 	let muscle = $state<Muscle | 'all'>(remembered(routineFilters, 'muscle', 'all'));
 	$effect(() => {
@@ -256,30 +256,52 @@
 	<span class="rehab-link-go" aria-hidden="true">›</span>
 </a>
 
-{#if routines.length > 3}
+{#if routines.length > 0}
 	<div class="routine-tools">
 		<input type="search" bind:value={query} placeholder="Search routines" aria-label="Search routines" />
-		<select bind:value={sort} aria-label="Sort routines">
-			<option value="played">Last played</option>
-			<option value="schedule">Next scheduled</option>
-			<option value="recent">Newest</option>
-			<option value="name">A–Z</option>
-			<option value="duration">Longest</option>
-		</select>
+		<button class="btn" class:filters-active={show !== 'all' || muscle !== 'all' || sort !== 'played'} onclick={() => (showFilterSheet = true)}>
+			<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+			Filters
+		</button>
 	</div>
-	<div class="routine-filters">
-		<div class="routine-filter-pills" role="group" aria-label="Show routines">
-			{#each showFilters as f (f.id)}
-				<button class="routine-filter-pill" class:active={show === f.id || (f.id === 'all' && show === 'sore' && soreFocus.size === 0)} aria-pressed={show === f.id} onclick={() => (show = f.id)}>{f.label}</button>
-			{/each}
+{/if}
+
+{#if showFilterSheet}
+	<Modal title="Filter and sort routines" onclose={() => (showFilterSheet = false)}>
+		<div class="routine-filter-fields">
+			<label>
+				Show
+				<select bind:value={show}>
+					{#each showFilters as f (f.id)}
+						<option value={f.id}>{f.label}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				Muscle
+				<select bind:value={muscle}>
+					<option value="all">Any muscle</option>
+					{#each muscleOptions as m (m)}
+						<option value={m}>{muscleLabels[m]}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				Sort
+				<select bind:value={sort}>
+					<option value="played">Last played</option>
+					<option value="schedule">Next scheduled</option>
+					<option value="recent">Newest</option>
+					<option value="name">A–Z</option>
+					<option value="duration">Longest</option>
+				</select>
+			</label>
 		</div>
-		<select bind:value={muscle} aria-label="Filter by muscle">
-			<option value="all">Any muscle</option>
-			{#each muscleOptions as m (m)}
-				<option value={m}>{muscleLabels[m]}</option>
-			{/each}
-		</select>
-	</div>
+		<div class="filter-actions">
+			<button class="btn" onclick={() => ((show = 'all'), (muscle = 'all'), (sort = 'played'))}>Reset</button>
+			<button class="btn primary" onclick={() => (showFilterSheet = false)}>Show {visibleRoutines.length} routines</button>
+		</div>
+	</Modal>
 {/if}
 
 {#if routines.length === 0}
@@ -306,47 +328,34 @@
 {:else}
 	<div class="routine-list">
 		{#each visibleRoutines as r (r.id)}
-			{@const cons = routineConsistency(r, sessions, now)}
+			{@const representative = r.stretches[0]}
 			<article class="card routine-card">
 				<a class="routine-card-main" href={`/routine/${r.id}`} aria-label={`Edit ${r.name || 'Untitled routine'}`}>
-					<span class="routine-title">{r.name || 'Untitled routine'}</span>
-					<span class="routine-meta muted small">
-						{r.stretches.length} stretch{r.stretches.length === 1 ? '' : 'es'} · {routineMinutes(r)}{(r.sets ?? 1) > 1 ? ` · ${r.sets} sets` : ''}{playedAgo(lastPlayedAt(r, sessions)) ? ` · ${playedAgo(lastPlayedAt(r, sessions))}` : ''}
+					<span class="routine-cover" aria-hidden="true">
+						{#if representative?.photoId}
+							<PhotoThumb photoId={representative.photoId} iconKey={representative.iconKey} name={representative.name} size={56} rounded={10} />
+						{:else}
+							<StretchIllustration iconKey={representative?.iconKey} name={representative?.name} size={56} rounded={10} animated={false} />
+						{/if}
 					</span>
-					{#if r.schedule || r.frequency?.per === 'week'}
-						{@const progress = goalProgress(r, now)}
-						<span class="goal-pill" class:met={!!progress && progress.done >= progress.target}>
-							{r.schedule ? scheduleLabel(r.schedule) : frequencyLabel(r.frequency!)}{progress
-								? ` · ${progress.done >= progress.target ? '✓ ' : ''}${Math.min(progress.done, progress.target)}/${progress.target} ${progress.period}`
-								: ''}
-						</span>
-					{/if}
-					{#if cons.total > 0}
-						<span class="consistency-line small" class:good={cons.rate !== null && cons.rate >= 0.8}>
-							{cons.rate !== null ? `${Math.round(cons.rate * 100)}% on plan, last 4 wks` : `${cons.perWeek}× a week, last 4 wks`}{cons.streak > 1
-								? ` · 🔥 ${cons.streak} ${cons.streakUnit === 'day' ? 'days' : 'wks'}`
-								: ''}
-						</span>
-					{/if}
-					{#if r.stretches.length > 0}
-						<span class="routine-thumbs" aria-hidden="true">
-							<!-- Five fit beside the play button; with more, the fifth slot becomes the "+N" count. -->
-							{#each r.stretches.slice(0, r.stretches.length > 5 ? 4 : 5) as s (s.id)}
-								<span class="routine-thumb">
-									{#if s.photoId}
-										<PhotoThumb photoId={s.photoId} size={44} />
-									{:else}
-										<StretchIllustration iconKey={s.iconKey} name={s.name} size={44} rounded={8} animated={false} />
-									{/if}
-								</span>
-							{/each}
-							{#if r.stretches.length > 5}
-								<span class="routine-thumb more">+{r.stretches.length - 4}</span>
+					<span class="routine-copy">
+						<span class="routine-title">{r.name || 'Untitled routine'}</span>
+						<span class="routine-meta muted small">
+							{#if r.stretches.length}
+								{r.stretches.length} stretch{r.stretches.length === 1 ? '' : 'es'} · {routineMinutes(r)}{(r.sets ?? 1) > 1 ? ` · ${r.sets} sets` : ''}
+							{:else}
+								No stretches yet
 							{/if}
 						</span>
-					{:else}
-						<span class="muted small">No stretches yet — tap to add some</span>
-					{/if}
+						{#if r.schedule || r.frequency?.per === 'week'}
+							{@const progress = goalProgress(r, now)}
+							<span class="routine-schedule small" class:met={!!progress && progress.done >= progress.target}>
+								{r.schedule ? scheduleLabel(r.schedule) : frequencyLabel(r.frequency!)}{progress
+									? ` · ${progress.done >= progress.target ? '✓ ' : ''}${Math.min(progress.done, progress.target)}/${progress.target} ${progress.period}`
+									: ''}
+							</span>
+						{/if}
+					</span>
 				</a>
 				<div class="routine-card-side">
 					<button
@@ -458,12 +467,92 @@
 	}
 	.rehab-link-copy { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
 	.rehab-link-go { color: var(--accent); font-size: 1.3rem; line-height: 1; }
-	.consistency-line {
-		font-weight: 650;
+	.routine-filter-fields {
+		display: grid;
+		gap: 0.8rem;
+	}
+	.routine-filter-fields label {
+		display: grid;
+		gap: 0.3rem;
+		font-weight: 600;
+	}
+	.routine-filter-fields select {
+		width: 100%;
+		min-height: 44px;
+		padding: 0.5rem 0.75rem;
+		font: inherit;
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 10px;
+	}
+	.filters-active {
+		color: var(--accent-strong);
+		border-color: var(--accent);
+	}
+	.filter-actions {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-top: 1rem;
+	}
+	.routine-list {
+		gap: 0;
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		background: var(--surface);
+	}
+	.routine-card {
+		box-shadow: none;
+		border: none;
+		border-radius: 0;
+		background: transparent;
+		align-items: center;
+		gap: 0;
+	}
+	.routine-card + .routine-card {
+		border-top: 1px solid var(--border);
+	}
+	.routine-card-main {
+		flex-direction: row;
+		align-items: center;
+		padding: 0.75rem;
+		gap: 0.6rem;
+	}
+	.routine-cover {
+		flex: 0 0 auto;
+	}
+	.routine-copy {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+	}
+	.routine-title {
+		white-space: normal;
+		overflow-wrap: anywhere;
+		font-size: 1rem;
+		line-height: 1.3;
+	}
+	.routine-schedule {
 		color: var(--muted);
 	}
-	.consistency-line.good {
+	.routine-schedule.met {
 		color: var(--ok);
+	}
+	.routine-card-side {
+		flex-direction: row;
+		padding: 0 0.35rem 0 0;
+		gap: 0;
+	}
+	.routine-card-side .play-fab {
+		width: 44px;
+		height: 44px;
+		box-shadow: none;
+	}
+	.routine-card-side .more-btn {
+		width: 44px;
+		height: 44px;
 	}
 	.import-md {
 		width: 100%;

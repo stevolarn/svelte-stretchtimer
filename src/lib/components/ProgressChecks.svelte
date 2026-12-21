@@ -285,7 +285,7 @@
 		border: 1px solid var(--border); background: var(--surface); color: var(--text);
 		border-radius: 999px; padding: 0.35rem 0.75rem; font: inherit; font-size: 0.85rem; cursor: pointer; min-height: 36px;
 	}
-	.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 	.checks { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 	.check {
 		width: 100%; display: flex; align-items: center; gap: 0.6rem; text-align: left; font: inherit; color: var(--text);

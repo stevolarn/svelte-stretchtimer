@@ -29,9 +29,9 @@
 	import { pendingResume, resumeSegments } from '$lib/player.svelte';
 	import { clearResume } from '$lib/storage';
 	import PainNow from '$lib/components/PainNow.svelte';
-	import { dueToday, formatTime, goalProgress, reviewLastWeek, scheduledOn } from '$lib/frequency';
+	import { dueToday, formatTime, goalProgress, playsOn, reviewLastWeek, scheduledOn } from '$lib/frequency';
 	import { scheduleIcs } from '$lib/calendar';
-	import { currentStreak, fixersAvailable, fixerProgress, repairGap } from '$lib/streak';
+	import { currentStreak, fixersAvailable, repairGap } from '$lib/streak';
 	import {
 		MEANINGFUL_CHANGE,
 		daysPractised,
@@ -87,7 +87,17 @@
 	});
 	const due = $derived(dueToday(routines, now));
 	const upNext = $derived(due[0] ?? null);
-	const scheduledToday = $derived(scheduledOn(routines, todayKey(now)).length > 0);
+	const scheduled = $derived(scheduledOn(routines, todayKey(now)));
+	const completedToday = $derived([
+		...scheduled.filter((item) => item.done >= item.target).map((item) => ({
+			routine: item.routine,
+			why: [item.times.map(formatTime).join(', '), item.target > 1 ? `${item.target}/${item.target} today` : 'Completed today'].filter(Boolean).join(' · ')
+		})),
+		...routines.filter((r) => !scheduled.some((item) => item.routine.id === r.id) && !due.some((item) => item.routine.id === r.id) && playsOn(r, todayKey(now)) > 0).map((r) => ({
+			routine: r,
+			why: 'Completed today'
+		}))
+	]);
 	let showPlanModal = $state(false);
 	let showWeekModal = $state(false);
 
@@ -374,109 +384,69 @@
 	</section>
 {/if}
 
-<div class="card streak-banner">
-	<a class="streak-link" href="/stats">
-		<span class="streak-flame" class:lit={streakNow > 0} aria-hidden="true">🔥</span>
-		<span class="streak-copy">
-			<strong>{streakNow > 0 ? `${streakNow} day streak` : 'No streak yet'}</strong>
-			<span class="muted small">
-				{#if streakNow === 0 && streak.completedDates.length > 0}
-					One missed day doesn’t undo a habit — even 2 minutes gets you back on · {practised}/30 days
-				{:else if streakNow === 0}
-					Finish any routine to start one
-				{:else if canRepair}
-					Missed {gap.length === 1 ? 'a day' : `${gap.length} days`} · use {gap.length === 1 ? 'a reserve day' : `${gap.length} reserve days`} to fill {gap.length === 1 ? 'it' : 'them'}
-				{:else if !doneToday}
-					Finish a routine today to keep it going
-				{:else}
-					{fixers} reserve day{fixers === 1 ? '' : 's'} · {fixerProgress(streak)}/7 days to the next
-				{/if}
-			</span>
-		</span>
-		{#if !canRepair}
-			<!-- with a gap to repair, the Fix button takes this slot -->
-			<span class="today-pill" class:done={doneToday}>{doneToday ? '✓ Done today' : 'Not done today'}</span>
-			<span class="chevron" aria-hidden="true">›</span>
-		{/if}
-	</a>
-	{#if canRepair}
-		<button class="btn primary small" onclick={handleRepairStreak}>🩹 Fix streak</button>
-	{/if}
-</div>
-
-<section class="card today-card">
-	<div class="today-row">
-		<div class="today-copy">
-			<span class="today-label">{upNext?.state === 'due' ? 'Due now' : upNext ? 'Up next' : 'Today'} · {dayNames[todayIndex]}</span>
-			{#if upNext}
-				<a class="routine-link" href={`/routine/${upNext.routine.id}`} aria-label={`View or edit ${upNext.routine.name || 'routine'}`}
-					><strong>{upNext.routine.name || 'Untitled routine'}</strong><span class="routine-link-arrow" aria-hidden="true">›</span></a
-				>
-				{#if upNext.routine.cue}
-					<span class="today-cue small">↪ After I {upNext.routine.cue}</span>
-				{/if}
-				{#if flare}
-					<span class="today-cue small">🔥 Flare-up — gentle version today</span>
-				{:else if easeOff}
-					<span class="today-cue small">🌧 Worse this morning — gentle version today</span>
-				{:else if badDay}
-					<span class="today-cue small">🌧 Bad day — gentle version today</span>
-				{/if}
-				<span class="muted small">
-					{upNext.why}{upNext.time && upNext.target > 1 ? ` · ${upNext.done + 1} of ${upNext.target} today` : ''} · {routineLength(upNext.routine)}
-				</span>
-			{:else if scheduledToday}
-				<strong>All done for today ✓</strong>
-				<span class="muted small">Nice work. A micro-break is always a bonus.</span>
-			{:else if hasSchedule}
-				<strong>Rest day</strong>
-				<span class="muted small">Nothing scheduled. A micro-break still counts.</span>
-			{:else if routines.length === 0}
-				<strong>Make your first routine</strong>
-				<span class="muted small">Pick a ready-made flow or build your own. A 2-minute micro-break counts meanwhile.</span>
-			{:else}
-				<strong>Plan your week</strong>
-				<span class="muted small">Give routines days and times, and the next one will be waiting here.</span>
-			{/if}
-		</div>
-		{#if upNext}
-			<button
-				class="play-fab"
-				onclick={() => play(upNext.routine, gentleToday)}
-				disabled={upNext.routine.stretches.length === 0}
-				aria-label={`Play ${upNext.routine.name || 'routine'}`}
-				title="Play"
-			>
-				<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
-			</button>
-		{/if}
+<section class="card home-today" aria-labelledby="today-title">
+	<div class="today-heading">
+		<h1 id="today-title">Today</h1>
+		<span class="muted small">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</span>
 	</div>
-	{#if due.length > 1}
-		<ul class="due-list" aria-label="Also due today">
-			{#each due.slice(1) as item (item.routine.id)}
-				<li class="due-row">
-					<div class="due-copy">
-						<a class="due-name routine-link" href={`/routine/${item.routine.id}`} aria-label={`View or edit ${item.routine.name || 'routine'}`}
-							>{item.routine.name || 'Untitled routine'}<span class="routine-link-arrow" aria-hidden="true">›</span></a
-						>
-						<span class="muted small">{item.why} · {routineLength(item.routine)}</span>
-					</div>
+	{#if due.length > 0}
+		<ul class="today-routines" aria-label="Today's outstanding routines">
+			{#each due as item, i (item.routine.id)}
+				<li class="daily-routine" class:next={i === 0}>
+					<a class="daily-link" href={`/routine/${item.routine.id}`} aria-label={`View or edit ${item.routine.name || 'routine'}`}>
+						{#if i === 0}
+							<span class="next-label">{item.state === 'due' ? 'Due now' : 'Up next'}</span>
+						{/if}
+						<strong>{item.routine.name || 'Untitled routine'}</strong>
+						<span class="muted small">{item.why}{item.time && item.target > 1 ? ` · ${item.done + 1} of ${item.target} today` : ''} · {routineLength(item.routine)}</span>
+						{#if i === 0 && item.routine.cue}
+							<span class="muted small">After I {item.routine.cue}</span>
+						{/if}
+					</a>
 					<button
-						class="play-fab small"
+						class="daily-play"
+						class:primary={i === 0}
 						onclick={() => play(item.routine, gentleToday)}
 						disabled={item.routine.stretches.length === 0}
 						aria-label={`Play ${item.routine.name || 'routine'}`}
-						title="Play"
 					>
-						<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
+						<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{:else if completedToday.length > 0}
+		<p class="today-empty"><strong>All done for today ✓</strong></p>
+	{:else if hasSchedule}
+		<p class="today-empty"><strong>Rest day</strong><span class="muted small">Nothing scheduled. A micro-break still counts.</span></p>
+	{:else if routines.length === 0}
+		<p class="today-empty"><strong>Make your first routine</strong><span class="muted small">Pick a ready-made flow or build your own.</span></p>
+	{:else}
+		<p class="today-empty"><strong>Plan your week</strong><span class="muted small">Give routines days and times to see what's next.</span></p>
+	{/if}
+	{#if completedToday.length > 0}
+		<h2 class="completed-heading">Completed</h2>
+		<ul class="today-routines completed" aria-label="Today's completed routines">
+			{#each completedToday as item (item.routine.id)}
+				<li class="daily-routine">
+					<a class="daily-link" href={`/routine/${item.routine.id}`} aria-label={`View or edit ${item.routine.name || 'routine'}`}>
+						<strong>{item.routine.name || 'Untitled routine'}</strong>
+						<span class="muted small">{item.why} · {routineLength(item.routine)}</span>
+					</a>
+					<span class="daily-done" aria-label="Completed">✓</span>
+					<button class="daily-play" onclick={() => play(item.routine, gentleToday)} disabled={item.routine.stretches.length === 0} aria-label={`Play ${item.routine.name || 'routine'} again`}>
+						<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
 					</button>
 				</li>
 			{/each}
 		</ul>
 	{/if}
+	{#if flare || easeOff}
+		<p class="muted small gentle-note">{flare ? 'Flare-up' : 'Worse this morning'} · gentle versions today</p>
+	{/if}
 	{#if !flare && !easeOff}
 		<button type="button" class="bad-day-btn small" class:on={badDay} aria-pressed={badDay} onclick={() => toggleBadDay()}>
-			{badDay ? '🌧 Gentle today · undo' : '🌧 Having a bad day? Go gentle today'}
+			{badDay ? 'Gentle today · undo' : 'Bad day? Go gentle today'}
 		</button>
 	{/if}
 	{#if hasSchedule}
@@ -497,16 +467,27 @@
 		{#if routines.length === 0}
 			<a class="btn small primary" href="/routines">＋ Add a routine</a>
 		{/if}
-		<button class="btn small" onclick={startMicroBreak}>⚡ 2-min micro-break</button>
+		<button class="btn small" onclick={startMicroBreak}>2-min micro-break</button>
 		{#if routines.length > 0}
 			{#if hasSchedule}
-				<button class="btn small ghost" onclick={() => (showWeekModal = true)}>📅 This week</button>
+				<button class="btn small ghost" onclick={() => (showWeekModal = true)}>This week</button>
 			{:else}
-				<button class="btn small ghost" onclick={openPlan}>📅 Schedule routines</button>
+				<button class="btn small ghost" onclick={openPlan}>Schedule routines</button>
 			{/if}
 		{/if}
 	</div>
 </section>
+
+<div class="home-streak">
+	<a class="home-streak-link" href="/stats">
+		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
+		<strong>{streakNow > 0 ? `${streakNow} day streak` : 'No streak yet'}</strong>
+		<span class="muted small">{doneToday ? '✓ Done today' : `${practised}/30 days active`}</span>
+	</a>
+	{#if canRepair}
+		<button class="btn small" onclick={handleRepairStreak}>Fix streak</button>
+	{/if}
+</div>
 
 <RehabCard />
 {#if flare}
@@ -545,12 +526,80 @@
 		</div>
 	</section>
 {/if}
-{#if settings.painTracking}
-	<section class="card pain-card" aria-labelledby="pain-title">
-		<h2 id="pain-title">How’s the pain?</h2>
-		<PainNow />
-		{#if !flare}
-			<button class="btn ghost small flare-btn" onclick={beginFlare}>I’m having a flare-up</button>
+
+{#if settings.painTracking || askMorning || showFunction}
+	<section class="card home-recovery" aria-labelledby="recovery-title">
+		<h2 id="recovery-title">Recovery check-ins</h2>
+		{#if settings.painTracking}
+			<details class="recovery-check">
+				<summary>How’s the pain?</summary>
+				<div class="recovery-content">
+					<PainNow />
+					{#if !flare}
+						<button class="btn ghost small flare-btn" onclick={beginFlare}>I’m having a flare-up</button>
+					{/if}
+				</div>
+			</details>
+		{/if}
+		{#if askMorning}
+			<details class="recovery-check">
+				<summary>Morning check <span class="muted small">· Due today</span></summary>
+				<div class="recovery-content">
+					<p class="muted small">Compared with before yesterday’s session, how does it feel now?</p>
+					<div class="morning-choices">
+						<button class="btn" onclick={() => answerMorning('better')}>Better</button>
+						<button class="btn" onclick={() => answerMorning('same')}>Same</button>
+						<button class="btn" onclick={() => answerMorning('worse')}>Worse</button>
+					</div>
+				</div>
+			</details>
+		{/if}
+		{#if showFunction}
+			<details class="recovery-check">
+				<summary>{firstFunction ? 'How are everyday tasks?' : 'Two-week check-in'} <span class="muted small">· Due today</span></summary>
+				<div class="recovery-content">
+					<p class="muted small">
+						Pick up to three everyday things your pain makes hard, like typing, opening jars or carrying shopping. Rate
+						each from 0 (can’t do it) to 10 (as well as before it started).
+					</p>
+					{#each [0, 1, 2] as i}
+						<div class="fn-row">
+							<input
+								type="text"
+								maxlength="80"
+								placeholder="e.g. {fnExamples[i]}"
+								aria-label="Everyday task {i + 1}"
+								bind:value={fnNames[i]}
+							/>
+							<div class="fn-scale" role="group" aria-label="Rating for task {i + 1}">
+								{#each scaleSteps as n}
+									<button
+										type="button"
+										class="fn-chip"
+										class:on={fnScores[i] === n}
+										aria-pressed={fnScores[i] === n}
+										aria-label="Rating {n} out of 10"
+										onclick={() => (fnScores[i] = n)}>{n}</button>
+								{/each}
+							</div>
+						</div>
+					{/each}
+					<div class="fn-flag" role="group" aria-labelledby="fn-flag-q">
+						<p class="small" id="fn-flag-q">
+							Since you started, any new or spreading numbness or tingling, weakness, dropping things or clumsy hands?
+						</p>
+						<div class="fn-yn">
+							<button type="button" class="btn small" class:on={fnFlag === true} aria-pressed={fnFlag === true} onclick={() => (fnFlag = true)}>Yes</button>
+							<button type="button" class="btn small" class:on={fnFlag === false} aria-pressed={fnFlag === false} onclick={() => (fnFlag = false)}>No</button>
+						</div>
+					</div>
+					<div class="dose-choices">
+						<button class="btn small primary" disabled={!canSaveFunction} onclick={saveFunction}>Save check-in</button>
+						{#if fnHalfFilled}<span class="muted small">Give each task a name and a score.</span>{/if}
+						<button class="btn small ghost" onclick={() => updateSettings({ functionSnoozed: todayKey(now) })}>Later</button>
+					</div>
+				</div>
+			</details>
 		{/if}
 	</section>
 {/if}
@@ -591,18 +640,6 @@
 		<div class="nudge-actions">
 			<button class="btn small primary" onclick={startMicroBreak}>Start small</button>
 			<button class="btn small" onclick={() => goto('/routine/' + r.id)}>Review my plan</button>
-		</div>
-	</section>
-{/if}
-
-{#if askMorning}
-	<section class="card morning-card" aria-labelledby="morning-title">
-		<h2 id="morning-title">Morning check</h2>
-		<p class="muted small">Compared with before yesterday’s session, how does it feel now?</p>
-		<div class="morning-choices">
-			<button class="btn" onclick={() => answerMorning('better')}>🙂 Better</button>
-			<button class="btn" onclick={() => answerMorning('same')}>😐 Same</button>
-			<button class="btn" onclick={() => answerMorning('worse')}>😣 Worse</button>
 		</div>
 	</section>
 {/if}
@@ -668,51 +705,7 @@
 	</section>
 {/if}
 
-{#if showFunction}
-	<section class="card fn-card" aria-labelledby="fn-title">
-		<h2 id="fn-title">{firstFunction ? 'How are everyday tasks?' : 'Two-week check-in'}</h2>
-		<p class="muted small">
-			Pick up to three everyday things your pain makes hard, like typing, opening jars or carrying shopping. Rate
-			each from 0 (can’t do it) to 10 (as well as before it started).
-		</p>
-		{#each [0, 1, 2] as i}
-			<div class="fn-row">
-				<input
-					type="text"
-					maxlength="80"
-					placeholder="e.g. {fnExamples[i]}"
-					aria-label="Everyday task {i + 1}"
-					bind:value={fnNames[i]}
-				/>
-				<div class="fn-scale" role="group" aria-label="Rating for task {i + 1}">
-					{#each scaleSteps as n}
-						<button
-							type="button"
-							class="fn-chip"
-							class:on={fnScores[i] === n}
-							aria-pressed={fnScores[i] === n}
-							aria-label="Rating {n} out of 10"
-							onclick={() => (fnScores[i] = n)}>{n}</button>
-					{/each}
-				</div>
-			</div>
-		{/each}
-		<div class="fn-flag" role="group" aria-labelledby="fn-flag-q">
-			<p class="small" id="fn-flag-q">
-				Since you started, any new or spreading numbness or tingling, weakness, dropping things or clumsy hands?
-			</p>
-			<div class="fn-yn">
-				<button type="button" class="btn small" class:on={fnFlag === true} aria-pressed={fnFlag === true} onclick={() => (fnFlag = true)}>Yes</button>
-				<button type="button" class="btn small" class:on={fnFlag === false} aria-pressed={fnFlag === false} onclick={() => (fnFlag = false)}>No</button>
-			</div>
-		</div>
-		<div class="dose-choices">
-			<button class="btn small primary" disabled={!canSaveFunction} onclick={saveFunction}>Save check-in</button>
-			{#if fnHalfFilled}<span class="muted small">Give each task a name and a score.</span>{/if}
-			<button class="btn small ghost" onclick={() => updateSettings({ functionSnoozed: todayKey(now) })}>Later</button>
-		</div>
-	</section>
-{/if}
+
 
 {#if showReview}
 	<section class="card review-card" aria-labelledby="review-title">
@@ -862,3 +855,159 @@
 		<button class="btn primary" style="width: 100%; margin-top: 1rem" onclick={() => (showPlanModal = false)}>Done</button>
 	</Modal>
 {/if}
+
+<style>
+	.home-today {
+		margin-bottom: 0.5rem;
+		padding: 1rem;
+	}
+	.today-heading {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.65rem;
+	}
+	.today-heading h1 {
+		font-size: 1.45rem;
+	}
+	.today-routines {
+		padding: 0;
+		margin: 0;
+		list-style: none;
+	}
+	.daily-routine {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		min-height: 66px;
+		padding: 0.5rem 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.daily-routine.next {
+		background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+		border: 0;
+		border-radius: 12px;
+		padding: 0.65rem;
+	}
+	.daily-routine:last-child {
+		border-bottom: 0;
+	}
+	.daily-link {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		color: var(--text);
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+	.daily-link strong {
+		font-weight: 600;
+	}
+	.next-label {
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--accent-strong);
+	}
+	.daily-play {
+		width: 44px;
+		height: 44px;
+		flex-shrink: 0;
+		display: grid;
+		place-items: center;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		border-radius: 50%;
+		cursor: pointer;
+	}
+	.daily-play.primary {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+	.daily-play:disabled { opacity: 0.45; cursor: default; }
+	.daily-done {
+		color: var(--ok);
+		font-size: 1.1rem;
+	}
+	.completed-heading {
+		margin-top: 0.75rem;
+		color: var(--muted);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+	.completed .daily-link strong {
+		font-weight: 500;
+	}
+	.today-empty {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		margin: 0 0 0.5rem;
+	}
+	.gentle-note {
+		margin: 0.75rem 0 0;
+	}
+	.home-today .bad-day-btn {
+		min-height: 44px;
+		font-weight: 500;
+	}
+	.home-today .today-actions .btn {
+		min-height: 44px;
+		font-weight: 500;
+	}
+	.home-today .week-strip {
+		min-height: 44px;
+		align-items: center;
+	}
+	.home-today .week-strip :global(.week-day.done) {
+		background: color-mix(in srgb, var(--ok) 15%, var(--surface));
+		color: var(--text);
+	}
+	.home-streak {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0 0 0.75rem;
+		padding: 0 0.25rem;
+	}
+	.home-streak-link {
+		display: flex;
+		align-items: center;
+		flex: 1;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		min-height: 44px;
+		text-decoration: none;
+		color: var(--text);
+	}
+	.home-streak-link strong {
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.home-streak .btn { min-height: 44px; }
+	.home-recovery {
+		padding: 0.85rem 1rem;
+		margin-top: 0.75rem;
+	}
+	.home-recovery h2 { margin-bottom: 0.35rem; }
+	.recovery-check + .recovery-check { border-top: 1px solid var(--border); }
+	.recovery-check summary {
+		padding: 0.75rem 0;
+		min-height: 44px;
+		cursor: pointer;
+		font-weight: 500;
+	}
+	.recovery-content {
+		padding: 0.25rem 0 0.75rem;
+	}
+	.home-recovery :global(.fn-scale) {
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+	}
+	.home-recovery :global(.fn-chip) {
+		aspect-ratio: auto;
+		min-height: 44px;
+	}
+</style>

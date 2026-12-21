@@ -1,14 +1,15 @@
 :root {
-	--bg: #f4f4ef;
+	--bg: #f6f7f5;
 	--surface: #ffffff;
-	--surface-2: #ecece6;
-	--border: #d9d9d1;
-	--text: #1c1c1c;
-	--muted: #6e6e66;
-	--accent: #e5484d;
-	--accent-strong: #cf3a3f;
+	--surface-2: #e9eeeb;
+	--border: #dce2de;
+	--text: #202825;
+	--muted: #5e6a63;
+	--accent: #176b60;
+	--accent-strong: #10564d;
+	--on-accent: #ffffff;
 	--ring-bg: #e3e3dc;
-	--danger: #d43f3f;
+	--danger: #c0393d;
 	--ok: #2f9e63;
 	--shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 	--shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.16);
@@ -16,16 +17,17 @@
 }
 
 html.dark {
-	--bg: #131316;
-	--surface: #1d1d23;
-	--surface-2: #26262d;
-	--border: #33333c;
-	--text: #ececf1;
-	--muted: #9a9aa5;
-	--accent: #ff6b6b;
-	--accent-strong: #ff8080;
-	--ring-bg: #2b2b33;
-	--danger: #ff6b6b;
+	--bg: #131917;
+	--surface: #1c2522;
+	--surface-2: #27332f;
+	--border: #394742;
+	--text: #edf3ef;
+	--muted: #a6b6ae;
+	--accent: #72c8b8;
+	--accent-strong: #92ddcf;
+	--on-accent: #102823;
+	--ring-bg: #2b3934;
+	--danger: #ff8282;
 	--ok: #4cc38a;
 	--shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 	--shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.5);
@@ -216,9 +218,9 @@ button {
 .card {
 	background: var(--surface);
 	border: 1px solid var(--border);
-	border-radius: 16px;
+	border-radius: 12px;
 	padding: 1rem;
-	box-shadow: var(--shadow);
+	box-shadow: none;
 }
 
 .card + .card {
@@ -254,7 +256,7 @@ button {
 	text-decoration: none;
 	transition: filter 0.12s, transform 0.06s, background 0.12s;
 	white-space: nowrap;
-	min-height: 38px;
+	min-height: 44px;
 	touch-action: manipulation;
 }
 
@@ -269,7 +271,7 @@ button {
 .btn.primary {
 	background: var(--accent);
 	border-color: var(--accent);
-	color: #ffffff;
+	color: var(--on-accent);
 }
 
 .btn.primary:hover {
@@ -290,7 +292,7 @@ button {
 	padding: 0.35rem 0.65rem;
 	font-size: 0.85rem;
 	border-radius: 9px;
-	min-height: 32px;
+	min-height: 40px;
 }
 
 .btn.icon {
@@ -651,7 +653,7 @@ textarea {
 .routine-filter-pill.active {
 	background: var(--accent);
 	border-color: var(--accent);
-	color: #ffffff;
+	color: var(--on-accent);
 }
 
 .routine-filters select {
@@ -750,12 +752,12 @@ textarea {
 }
 
 .goal-pill.met {
-	color: #fff;
+	color: var(--on-accent);
 	background: var(--accent);
 }
 
 .today-pill.done {
-	color: #fff;
+	color: var(--on-accent);
 	background: var(--accent);
 }
 
@@ -803,7 +805,7 @@ textarea {
 	align-self: flex-start;
 	color: var(--text);
 	text-decoration: none;
-	min-height: 32px;
+	min-height: 40px;
 	padding: 0.15rem 0;
 }
 
@@ -895,7 +897,7 @@ textarea {
 }
 
 .week-strip .week-day.done {
-	color: #fff;
+	color: var(--on-accent);
 	background: var(--accent);
 	border: none;
 }
@@ -1016,12 +1018,13 @@ textarea {
 	border-radius: 8px;
 	border: 1px solid var(--border);
 	background: var(--surface);
-	color: var(--accent-contrast, #fff);
+	color: var(--text);
 	font-weight: 700;
 	cursor: pointer;
 }
 
 .plan-cell.on {
+	color: var(--on-accent);
 	background: var(--accent);
 	border-color: var(--accent);
 }
@@ -1125,12 +1128,12 @@ textarea {
 
 .fn-scale {
 	display: grid;
-	grid-template-columns: repeat(11, minmax(0, 1fr));
+	grid-template-columns: repeat(6, minmax(0, 1fr));
 	gap: 0.15rem;
 }
 
 .fn-chip {
-	aspect-ratio: 1;
+	min-height: 44px;
 	min-width: 0;
 	padding: 0;
 	border: 1px solid var(--border);
@@ -1149,7 +1152,7 @@ textarea {
 .fn-yn .btn.on {
 	background: var(--accent);
 	border-color: var(--accent);
-	color: #ffffff;
+	color: var(--on-accent);
 }
 
 .fn-flag p {
@@ -1319,11 +1322,11 @@ textarea {
 	border-radius: 50%;
 	border: none;
 	background: var(--accent);
-	color: #fff;
+	color: var(--on-accent);
 	display: grid;
 	place-items: center;
 	cursor: pointer;
-	box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent);
+	box-shadow: none;
 	transition: transform 0.1s, background 0.15s;
 }
 
@@ -1332,8 +1335,8 @@ textarea {
 }
 
 .play-fab.small {
-	width: 2.25rem;
-	height: 2.25rem;
+	width: 2.75rem;
+	height: 2.75rem;
 	flex-shrink: 0;
 	box-shadow: none;
 }
@@ -1510,7 +1513,7 @@ textarea {
 
 .speed-btn.active {
 	background: var(--accent);
-	color: #ffffff;
+	color: var(--on-accent);
 }
 
 .test-btn {

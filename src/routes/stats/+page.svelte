@@ -496,7 +496,7 @@
 	.filter-chip.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.fn-lead {
 		margin: 0 0 0.4rem;
@@ -794,13 +794,13 @@
 	}
 	.cal-day.done {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 		font-weight: 700;
 	}
 	.cal-day.missed {
-		background: transparent;
-		box-shadow: inset 0 0 0 1.5px var(--accent);
-		color: var(--accent);
+		background: var(--surface-2);
+		box-shadow: inset 0 0 0 1.5px var(--muted);
+		color: var(--muted);
 	}
 	.cal-day.today:not(.done) {
 		background: transparent;
@@ -834,7 +834,7 @@
 		background: var(--accent);
 	}
 	.sw.missed {
-		box-shadow: inset 0 0 0 1.5px var(--accent);
+		box-shadow: inset 0 0 0 1.5px var(--muted);
 	}
 	.sw.today {
 		box-shadow: inset 0 0 0 1.5px var(--text);

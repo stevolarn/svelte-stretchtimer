@@ -333,7 +333,7 @@
 	.wizard-chip.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.sore-dot {
 		width: 7px;

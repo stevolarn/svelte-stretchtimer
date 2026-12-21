@@ -17,7 +17,7 @@
 			document.documentElement.classList.toggle('dark', dark);
 			document
 				.querySelectorAll('meta[name="theme-color"]')
-				.forEach((meta) => meta.setAttribute('content', dark ? '#131316' : '#f4f4ef'));
+				.forEach((meta) => meta.setAttribute('content', dark ? '#131917' : '#f6f7f5'));
 		};
 		if (theme === 'system') {
 			apply(mq.matches);

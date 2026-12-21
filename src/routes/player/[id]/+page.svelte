@@ -572,14 +572,14 @@
 				{/if}
 
 				<div class="stage-timer" aria-live="off">
-					<ProgressRing progress={fraction} size={150} stroke={10} reverse={!!(segment.reps && repPos)}>
+					<ProgressRing progress={fraction} size={188} stroke={11} reverse={!!(segment.reps && repPos)}>
 						<div class="ring-center">
 							{#if segment.reps && repPos}
 								<span class="ring-kicker ring-phase" class:is-down={repPos.phase === 'down'}>{repPos.phase === 'up' ? '▲ Up' : '▼ Down'}</span>
 								<span class="ring-num">{Math.max(1, Math.ceil(repPos.phaseRemaining - 1e-6))}</span>
 								<span class="ring-unit">{player.status === 'paused' ? 'Paused' : `Rep ${repPos.rep} / ${segment.reps}`}</span>
 							{:else}
-								<span class="ring-num">{secondsLeft >= 60 ? formatSeconds(secondsLeft) : secondsLeft}</span>
+								<span class="ring-num" class:long-time={secondsLeft >= 600}>{secondsLeft >= 60 ? formatSeconds(secondsLeft) : secondsLeft}</span>
 								<span class="ring-unit">{player.status === 'paused' ? 'Paused' : secondsLeft >= 60 ? 'min' : 'sec'}</span>
 							{/if}
 						</div>
@@ -589,20 +589,22 @@
 					{/if}
 				</div>
 
-				{#if segment.kind === 'break' && !nextSegment?.stretch?.description}
-					{#if nextSegment?.side && nextSegment.switched}
-						<p class="stage-cue">Switch sides — {nextSegment.side} side next</p>
-					{:else if nextSegment?.side}
-						<p class="stage-cue">Get ready — {nextSegment.side} side first</p>
-					{:else}
-						<p class="stage-cue">Breathe and get ready</p>
+				<div class="cue-slot">
+					{#if segment.kind === 'break' && !nextSegment?.stretch?.description}
+						{#if nextSegment?.side && nextSegment.switched}
+							<p class="stage-cue">Switch sides — {nextSegment.side} side next</p>
+						{:else if nextSegment?.side}
+							<p class="stage-cue">Get ready — {nextSegment.side} side first</p>
+						{:else}
+							<p class="stage-cue">Breathe and get ready</p>
+						{/if}
+					{:else if cueSeg?.stretch?.description}
+						<button class="stage-cue-btn" onclick={() => (showZoomModal = true)} aria-label="Show full instructions">
+							<span class="stage-cue" bind:this={cueEl}>{#if segment.kind === 'break' && cueSeg.side}<strong>{cueSeg.switched ? `Switch sides: ${cueSeg.side} next.` : `${sideLabel(cueSeg.side)} side first.`}</strong>{' '}{/if}{cueSeg.stretch.description}</span>
+							{#if cueClamped}<span class="cue-more">More ›</span>{/if}
+						</button>
 					{/if}
-				{:else if cueSeg?.stretch?.description}
-					<button class="stage-cue-btn" onclick={() => (showZoomModal = true)} aria-label="Show full instructions">
-						<span class="stage-cue" bind:this={cueEl}>{#if segment.kind === 'break' && cueSeg.side}<strong>{cueSeg.switched ? `Switch sides: ${cueSeg.side} next.` : `${sideLabel(cueSeg.side)} side first.`}</strong> {/if}{cueSeg.stretch.description}</span>
-						{#if cueClamped}<span class="cue-more">More ›</span>{/if}
-					</button>
-				{/if}
+				</div>
 			</div>
 		{/if}
 
@@ -889,7 +891,7 @@
 	.feel-chip.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.feel-note {
 		text-align: center;
@@ -919,12 +921,12 @@
 	}
 	.pain-chips {
 		display: grid;
-		grid-template-columns: repeat(11, 1fr);
-		gap: 0.2rem;
+		grid-template-columns: repeat(6, 1fr);
+		gap: 0.35rem;
 		width: 100%;
 	}
 	.pain-chip {
-		aspect-ratio: 1;
+		min-height: 44px;
 		min-width: 0;
 		border-radius: 8px;
 		border: 1px solid var(--border);
@@ -980,7 +982,7 @@
 		list-style: none;
 		margin: 0;
 		padding: 0.3rem;
-		flex: 1;
+		flex: 0 1 auto;
 		min-height: 0;
 		overflow-y: auto;
 		background: var(--surface);
@@ -1042,6 +1044,7 @@
 		line-height: 1.25;
 	}
 	.idle-foot {
+		margin-top: auto;
 		flex-shrink: 0;
 		text-align: center;
 		padding-top: 1rem;
@@ -1055,7 +1058,6 @@
 		font-size: 1.2rem;
 		font-weight: 800;
 		border-radius: 16px;
-		box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent);
 	}
 
 	/* ---------- active ---------- */
@@ -1135,11 +1137,11 @@
 	}
 	.pill-side {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.pill-break {
-		background: var(--ok);
-		color: #fff;
+		background: color-mix(in srgb, var(--ok) 16%, var(--surface));
+		color: var(--text);
 	}
 	.pill-load {
 		max-width: 8rem;
@@ -1154,6 +1156,8 @@
 		font-size: 1.45rem;
 		font-weight: 800;
 		line-height: 1.2;
+		min-height: 2.4em;
+		align-content: center;
 		max-width: 100%;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -1190,7 +1194,6 @@
 	.stage-visual.is-preview {
 		cursor: default;
 		opacity: 0.75;
-		width: min(70%, 220px, 28dvh * 1.25);
 	}
 	.stage-rest {
 		cursor: default;
@@ -1206,6 +1209,7 @@
 		position: absolute;
 		right: -3.2rem;
 		bottom: 0.4rem;
+		min-height: 44px;
 		padding: 0.35rem 0.6rem;
 		border-radius: 999px;
 		border: 1px solid var(--border);
@@ -1264,7 +1268,7 @@
 		border-color: var(--accent);
 		background: color-mix(in srgb, var(--accent) 10%, transparent);
 	}
-	.paused .stage-timer {
+	.paused .stage-timer :global(.ring-fg) {
 		opacity: 0.55;
 	}
 	.on-break .stage-timer :global(.ring-fg) {
@@ -1277,10 +1281,13 @@
 		line-height: 1;
 	}
 	.ring-num {
-		font-size: 3.3rem;
+		font-size: 4rem;
 		font-weight: 800;
 		letter-spacing: -0.04em;
 		font-variant-numeric: tabular-nums;
+	}
+	.ring-num.long-time {
+		font-size: 3rem;
 	}
 	.ring-kicker {
 		margin-bottom: 0.25rem;
@@ -1308,10 +1315,16 @@
 		color: var(--accent);
 	}
 
+	.cue-slot {
+		min-height: 4.9rem;
+		flex-shrink: 0;
+		display: flex;
+		justify-content: center;
+	}
 	.stage-cue {
 		margin: 0;
 		max-width: 26rem;
-		color: var(--muted);
+		color: var(--text);
 		font-size: 0.95rem;
 		line-height: 1.4;
 		display: -webkit-box;
@@ -1365,21 +1378,28 @@
 		height: 4.6rem;
 		border: none;
 		background: var(--accent);
-		color: #fff;
-		box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 40%, transparent);
+		color: var(--on-accent);
 	}
 	.ctrl-main:hover {
 		background: var(--accent-strong);
 	}
 
+	@media (max-width: 350px) {
+		.extend-btn {
+			right: -2.6rem;
+		}
+	}
 	@media (max-height: 640px) {
 		.stage-cue {
 			-webkit-line-clamp: 2;
 			line-clamp: 2;
 		}
+		.cue-slot {
+			min-height: 3.4rem;
+		}
 		.stage :global(.ring-wrap) {
-			transform: scale(0.85);
-			margin: -0.6rem 0;
+			transform: scale(0.75);
+			margin: -1.4rem 0;
 		}
 	}
 

@@ -36,7 +36,6 @@
 				seconds: timelineTotal(buildTimeline(r, settings)),
 				focus,
 				equipment,
-				reps: r.stretches.some((s) => s.mode === 'reps'),
 				added: routines.some((x) => x.name.trim().toLowerCase() === r.name.trim().toLowerCase()),
 				text
 			};
@@ -48,6 +47,7 @@
 	let length = $state<'any' | 'short' | 'medium' | 'long'>('any');
 	let kit = $state<Equipment | 'any'>('any');
 	let sort = $state<'default' | 'shortest' | 'longest'>('default');
+	let showFilters = $state(false);
 
 	const soreFocus = $derived(new Set(recentPainAreas().map((a) => painAreaFocus[a])));
 	/** Sore spots can age out of the 14-day window while selected; fall back to All. */
@@ -90,35 +90,40 @@
 </script>
 
 <div class="starter-tools">
-	<input type="search" bind:value={query} placeholder="Search starters, stretches, muscles" aria-label="Search starter routines" />
-	<div class="routine-filter-pills" role="group" aria-label="Starter focus">
-		<button class="routine-filter-pill" class:active={focus === 'all'} aria-pressed={focus === 'all'} onclick={() => (chosenFocus = 'all')}>All</button>
-		{#if soreFocus.size > 0}
-			<button class="routine-filter-pill" class:active={focus === 'sore'} aria-pressed={focus === 'sore'} onclick={() => (chosenFocus = 'sore')}>My sore spots</button>
-		{/if}
-		{#each focusOptions as f (f)}
-			<button class="routine-filter-pill" class:active={focus === f} aria-pressed={focus === f} onclick={() => (chosenFocus = f)}>{focusLabels[f]}</button>
-		{/each}
+	<div class="starter-search">
+		<input type="search" bind:value={query} placeholder="Search starters" aria-label="Search starter routines" />
+		<button class="btn" aria-expanded={showFilters} onclick={() => (showFilters = !showFilters)}>Filters{filtered ? ' •' : ''}</button>
 	</div>
-	<div class="routine-filter-pills" role="group" aria-label="Starter length">
-		{#each lengths as l (l.id)}
-			<button class="routine-filter-pill" class:active={length === l.id} aria-pressed={length === l.id} onclick={() => (length = l.id)}>{l.label}</button>
-		{/each}
-	</div>
-	<div class="starter-selects">
-		<select bind:value={kit} aria-label="Filter by equipment">
-			<option value="any">Any equipment</option>
-			<option value="none">No equipment</option>
-			{#each kitOptions as e (e)}
-				<option value={e}>{equipmentLabels[e]}</option>
-			{/each}
-		</select>
-		<select bind:value={sort} aria-label="Sort starters">
-			<option value="default">Suggested order</option>
-			<option value="shortest">Shortest first</option>
-			<option value="longest">Longest first</option>
-		</select>
-	</div>
+	{#if showFilters}
+		<div class="starter-selects">
+			<label>Focus
+				<select bind:value={chosenFocus}>
+					<option value="all">All areas</option>
+					{#if soreFocus.size > 0}<option value="sore">My sore spots</option>{/if}
+					{#each focusOptions as f (f)}<option value={f}>{focusLabels[f]}</option>{/each}
+				</select>
+			</label>
+			<label>Length
+				<select bind:value={length}>
+					{#each lengths as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+				</select>
+			</label>
+			<label>Equipment
+				<select bind:value={kit}>
+					<option value="any">Any equipment</option>
+					<option value="none">No equipment</option>
+					{#each kitOptions as e (e)}<option value={e}>{equipmentLabels[e]}</option>{/each}
+				</select>
+			</label>
+			<label>Sort
+				<select bind:value={sort}>
+					<option value="default">Suggested order</option>
+					<option value="shortest">Shortest first</option>
+					<option value="longest">Longest first</option>
+				</select>
+			</label>
+		</div>
+	{/if}
 	<div class="starter-count muted small">
 		{visible.length} of {info.length} starters
 		{#if filtered}<button class="link-btn" onclick={clear}>Clear filters</button>{/if}
@@ -131,16 +136,13 @@
 	<div class="starter-grid">
 		{#each visible as i (i.option.kind)}
 			<button class="starter-option" onclick={() => onpick(i.option)}>
-				<StarterArt kind={i.option.kind} />
+				<span class="starter-cover"><StarterArt kind={i.option.kind} /></span>
 				<span class="starter-option-copy">
 					<strong>{i.option.title}</strong>
 					<span class="muted small">{i.option.description}</span>
 					<span class="starter-meta">
 						<span class="starter-duration">{minutes(i.seconds)}</span>
-						{#if i.added}<span class="starter-tag added">✓ Added</span>{/if}
-						{#each i.focus.slice(0, 2) as f (f)}<span class="starter-tag">{focusLabels[f]}</span>{/each}
-						{#if i.equipment.length}<span class="starter-tag">{i.equipment.map((e) => equipmentLabels[e]).join(', ')}</span>{/if}
-						{#if i.reps}<span class="starter-tag">Reps</span>{/if}
+						{#if i.added}<span class="added">✓ Added</span>{/if}
 					</span>
 				</span>
 			</button>
@@ -154,25 +156,37 @@
 		gap: 0.45rem;
 		margin-bottom: 0.7rem;
 	}
-	.starter-tools input {
-		width: 100%;
-		box-sizing: border-box;
+	.starter-search {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.starter-search input {
+		min-width: 0;
+		flex: 1;
 	}
 	.starter-selects {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.4rem;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+	.starter-selects label {
+		display: grid;
+		gap: 0.25rem;
+		font-size: 0.85rem;
+		color: var(--muted);
 	}
 	.starter-selects select {
+		width: 100%;
 		min-width: 0;
+		min-height: 44px;
 		background: var(--surface);
 		color: var(--text);
 		border: 1px solid var(--border);
-		border-radius: 11px;
-		padding: 0.35rem 0.5rem;
+		border-radius: 10px;
+		padding: 0.4rem;
 		font: inherit;
-		font-size: 0.82rem;
 	}
+
 	.starter-count {
 		display: flex;
 		gap: 0.6rem;
@@ -181,23 +195,38 @@
 	.starter-count .link-btn {
 		padding: 0;
 	}
+	.starter-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	.starter-option {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.7rem;
+		border: none;
+		border-radius: 0;
+		border-bottom: 1px solid var(--border);
+		padding: 0.7rem 0.25rem;
+	}
+	.starter-cover {
+		flex: 0 0 72px;
+	}
+	.starter-option-copy {
+		flex: 1;
+		padding: 0;
+	}
+	.starter-option-copy strong {
+		font-size: 0.95rem;
+		white-space: normal;
+	}
 	.starter-meta {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem;
-		margin-top: 0.15rem;
+		gap: 0.5rem;
 	}
-	.starter-tag {
-		padding: 0.05rem 0.45rem;
-		border-radius: 999px;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		font-size: 0.72rem;
-		color: var(--muted);
-	}
-	.starter-tag.added {
+	.added {
+		font-size: 0.8rem;
 		color: var(--ok);
-		border-color: var(--ok);
 	}
 </style>

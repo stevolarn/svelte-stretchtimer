@@ -63,19 +63,10 @@
 	let sortBy = $state<'library' | 'name' | 'shortest'>(remembered(pickerFilters, 'sortBy', 'library'));
 	let showMoreFilters = $state(remembered(pickerFilters, 'showMoreFilters', false));
 	let searchQuery = $state(remembered(pickerFilters, 'searchQuery', ''));
-	let filterSection = $state<HTMLElement>();
 	$effect(() => {
 		Object.assign(pickerFilters, { selectedType, selectedPosition, selectedList, selectedFocus, selectedMuscle, selectedMode, selectedEquipment, sortBy, showMoreFilters, searchQuery });
 	});
 
-	// Rows scroll sideways, so bring chosen pills back into view when the extra rows open.
-	$effect(() => {
-		if (!showMoreFilters || !filterSection) return;
-		for (const pill of filterSection.querySelectorAll<HTMLElement>('.cat-pill.active')) {
-			const row = pill.parentElement!;
-			row.scrollLeft = pill.offsetLeft - row.offsetLeft - 8;
-		}
-	});
 	let previewStock = $state<StockStretch | null>(null);
 
 	const typeFilters: Array<{ id: MovementType; label: string }> = [
@@ -92,9 +83,9 @@
 
 	const positionFilters: Array<{ id: MovementPosition; label: string }> = [
 		{ id: 'all', label: 'All Positions' },
-		{ id: 'standing', label: 'Standing 🧍' },
-		{ id: 'seated', label: 'Seated 🧘' },
-		{ id: 'floor', label: 'Floor 🧎' }
+		{ id: 'standing', label: 'Standing' },
+		{ id: 'seated', label: 'Seated' },
+		{ id: 'floor', label: 'Floor' }
 	];
 
 	const muscleFilters: Array<{ id: Muscle | 'all'; label: string }> = [
@@ -235,7 +226,7 @@
 
 <Modal title="Add a stretch" subtitle="Pick from the library or create your own" class="stock-picker-sheet" {onclose}>
 		<div class="stock-picker-top">
-			<button class="btn primary custom-blank-btn" onclick={oncustom}>
+			<button class="btn custom-blank-btn" onclick={oncustom}>
 				＋ Create custom blank stretch
 			</button>
 
@@ -247,138 +238,59 @@
 				aria-label="Search movements"
 			/>
 
-			<!-- Multi-dimensional Filter Groups -->
-			<div class="filter-section" bind:this={filterSection}>
-				<div class="filter-row-wrap">
-					<span class="filter-group-label">Focus:</span>
-					<div class="category-pills wrap" role="group" aria-label="Body focus">
-						{#each listFilters as lf (lf.id)}
-							<button
-								class="cat-pill list-pill"
-								class:active={selectedList === lf.id}
-								onclick={() => (selectedList = selectedList === lf.id ? 'all' : lf.id)}
-								aria-pressed={selectedList === lf.id}
-							>
-								{lf.label}
-							</button>
-						{/each}
-						{#each focusFilters as ff (ff.id)}
-							<button
-								class="cat-pill"
-								class:active={ff.id === 'all' ? selectedFocus === 'all' && selectedList === 'all' : selectedFocus === ff.id}
-								onclick={() => {
-									selectedFocus = ff.id;
-									if (ff.id === 'all') selectedList = 'all';
-								}}
-								aria-pressed={selectedFocus === ff.id}
-							>
-								{ff.label}
-							</button>
-						{/each}
-					</div>
-				</div>
-
-				{#if showMoreFilters}
-					<div class="filter-row-wrap">
-						<span class="filter-group-label">Type:</span>
-						<div class="category-pills" role="group">
-							{#each typeFilters as tf}
-								<button
-									class="cat-pill"
-									class:active={selectedType === tf.id}
-									onclick={() => (selectedType = tf.id)}
-									
-									aria-pressed={selectedType === tf.id}
-								>
-									{tf.label}
-								</button>
-							{/each}
-						</div>
-					</div>
-
-					<div class="filter-row-wrap">
-						<span class="filter-group-label">Position:</span>
-						<div class="category-pills" role="group">
-							{#each positionFilters as pf}
-								<button
-									class="cat-pill"
-									class:active={selectedPosition === pf.id}
-									onclick={() => (selectedPosition = pf.id)}
-									
-									aria-pressed={selectedPosition === pf.id}
-								>
-									{pf.label}
-								</button>
-							{/each}
-						</div>
-					</div>
-
-					<div class="filter-row-wrap">
-						<span class="filter-group-label">Muscle:</span>
-						<div class="category-pills" role="group" aria-label="Muscle">
-							{#each muscleFilters as mf (mf.id)}
-								<button
-									class="cat-pill"
-									class:active={selectedMuscle === mf.id}
-									onclick={() => (selectedMuscle = mf.id)}
-									aria-pressed={selectedMuscle === mf.id}
-								>
-									{mf.label}
-								</button>
-							{/each}
-						</div>
-					</div>
-
-					<div class="filter-row-wrap">
-						<span class="filter-group-label">Style:</span>
-						<div class="category-pills" role="group" aria-label="Holds or reps">
-							{#each modeFilters as mf (mf.id)}
-								<button
-									class="cat-pill"
-									class:active={selectedMode === mf.id}
-									onclick={() => (selectedMode = mf.id)}
-									aria-pressed={selectedMode === mf.id}
-								>
-									{mf.label}
-								</button>
-							{/each}
-						</div>
-					</div>
-
-					<div class="filter-row-wrap">
-						<span class="filter-group-label">Kit:</span>
-						<div class="category-pills" role="group" aria-label="Equipment">
-							{#each equipmentFilters as ef (ef.id)}
-								<button
-									class="cat-pill"
-									class:active={selectedEquipment === ef.id}
-									onclick={() => (selectedEquipment = ef.id)}
-									aria-pressed={selectedEquipment === ef.id}
-								>
-									{ef.label}
-								</button>
-							{/each}
-						</div>
-					</div>
-				{/if}
-
-				<div class="filter-tools">
-					<button
-						class="more-filters-btn"
-						onclick={() => (showMoreFilters = !showMoreFilters)}
-						aria-expanded={showMoreFilters}
-					>
-						{showMoreFilters ? '▴ Fewer filters' : '▾ More filters'}{hiddenFilterCount ? ` (${hiddenFilterCount})` : ''}
-					</button>
-					<label class="sort-label">
-						Sort
-						<select bind:value={sortBy} class="sort-select">
-							<option value="library">Suggested</option>
-							<option value="name">A–Z</option>
-							<option value="shortest">Shortest first</option>
+			<div class="filter-section">
+				<div class="filter-selects">
+					<label>Focus
+						<select bind:value={selectedFocus}>
+							{#each focusFilters as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+						</select>
+					</label>
+					<label>List
+						<select bind:value={selectedList}>
+							<option value="all">All movements</option>
+							{#each listFilters as lf (lf.id)}<option value={lf.id}>{lf.label}</option>{/each}
 						</select>
 					</label>
 				</div>
+				{#if showMoreFilters}
+					<div class="filter-selects">
+						<label>Type
+							<select bind:value={selectedType}>
+								{#each typeFilters as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+							</select>
+						</label>
+						<label>Position
+							<select bind:value={selectedPosition}>
+								{#each positionFilters as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+							</select>
+						</label>
+						<label>Muscle
+							<select bind:value={selectedMuscle}>
+								{#each muscleFilters as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+							</select>
+						</label>
+						<label>Style
+							<select bind:value={selectedMode}>
+								{#each modeFilters as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+							</select>
+						</label>
+						<label>Equipment
+							<select bind:value={selectedEquipment}>
+								{#each equipmentFilters as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+							</select>
+						</label>
+						<label>Sort
+							<select bind:value={sortBy}>
+								<option value="library">Suggested</option>
+								<option value="name">A–Z</option>
+								<option value="shortest">Shortest first</option>
+							</select>
+						</label>
+					</div>
+				{/if}
+				<button class="more-filters-btn" onclick={() => (showMoreFilters = !showMoreFilters)} aria-expanded={showMoreFilters}>
+					{showMoreFilters ? 'Fewer filters' : 'More filters'}{hiddenFilterCount ? ` (${hiddenFilterCount})` : ''} {showMoreFilters ? '⌃' : '⌄'}
+				</button>
 			</div>
 
 			<!-- Filter Results Bar -->
@@ -406,58 +318,28 @@
 				</div>
 			{:else}
 				{#each visibleStretches as stock (stock.id)}
-					<div
-						class="stock-stretch-card"
-						role="button"
-						tabindex="0"
-						aria-label={`${stock.name} — show details`}
-						onclick={() => (previewStock = stock)}
-						onkeydown={(e) => {
-							if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-								e.preventDefault();
-								previewStock = stock;
-							}
-						}}
-					>
-						<StretchIllustration iconKey={stock.iconKey} size={56} rounded={10} />
-						<div class="stock-stretch-info">
-							<div class="stock-title-row">
+					<div class="stock-stretch-card">
+						<button class="stock-preview-btn" onclick={() => (previewStock = stock)} aria-label={`${stock.name} — show details`}>
+							<StretchIllustration iconKey={stock.iconKey} size={56} rounded={10} animated={false} />
+							<span class="stock-stretch-info">
 								<span class="stock-stretch-name">{stock.name}</span>
-								<button
-									class="fav-btn"
-									class:on={favourites.has(stock.id)}
-									onclick={(e) => {
-										e.stopPropagation();
-										toggleFavouriteStretch(stock.id);
-									}}
-									aria-pressed={favourites.has(stock.id)}
-									aria-label={favourites.has(stock.id) ? `Unstar ${stock.name}` : `Star ${stock.name}`}
-								>{favourites.has(stock.id) ? '★' : '☆'}</button>
-							</div>
-							<div class="stock-tag-row">
-								<span class="micro-tag time-tag">{amountLabel(stock)}{stock.sides === 'two' ? ' · L → R' : ''}</span>
-								<span class="micro-tag type-tag">{formatLabel(stock.type)}</span>
-								<span class="micro-tag pos-tag">{formatLabel(stock.position)}</span>
-								{#if inRoutine(stock)}<span class="micro-tag in-routine-tag">✓ In routine</span>{/if}
-								{#each focusOf(stock).slice(0, 2) as f (f)}
-									<span class="micro-tag area-tag">{focusLabels[f]}</span>
-								{/each}
-								{#each equipmentOf(stock).filter((e) => e !== 'none') as e (e)}
-									<span class="micro-tag kit-tag">{equipmentLabels[e]}</span>
-								{/each}
-							</div>
-							<p class="stock-stretch-desc">{stock.description}</p>
-						</div>
+								<span class="stock-meta">{amountLabel(stock)}{stock.sides === 'two' ? ' · Both sides' : ''}{inRoutine(stock) ? ' · In routine' : ''}</span>
+							</span>
+						</button>
+						<button
+							class="fav-btn"
+							class:on={favourites.has(stock.id)}
+							onclick={() => toggleFavouriteStretch(stock.id)}
+							aria-pressed={favourites.has(stock.id)}
+							aria-label={favourites.has(stock.id) ? `Unstar ${stock.name}` : `Star ${stock.name}`}
+						>{favourites.has(stock.id) ? '★' : '☆'}</button>
 						<button
 							class="btn small stock-add-btn"
-							onclick={(e) => {
-								e.stopPropagation();
-								add(stock);
-							}}
+							onclick={() => add(stock)}
 							class:added={addedCounts[stock.id]}
 							aria-label={addedCounts[stock.id] ? `Add ${stock.name} again (added ${addedCounts[stock.id]})` : `Add ${stock.name}`}
 						>
-							{#if addedCounts[stock.id]}✓ Added{addedCounts[stock.id] > 1 ? ` ×${addedCounts[stock.id]}` : ''}{:else}＋ Add{/if}
+							{#if addedCounts[stock.id]}✓{addedCounts[stock.id] > 1 ? ` ×${addedCounts[stock.id]}` : ''}{:else}＋ Add{/if}
 						</button>
 					</div>
 				{/each}
@@ -476,7 +358,7 @@
 	<Modal class="preview-modal-sheet" onclose={() => (previewStock = null)}>
 		{#snippet header()}
 			<div class="row" style="gap: 0.35rem; margin-bottom: 0.3rem">
-				<span class="badge" style="background: var(--accent); color: #fff; font-weight: 700">
+				<span class="badge" style="background: var(--accent); color: var(--on-accent); font-weight: 700">
 					{formatLabel(previewStock!.type)}
 				</span>
 				<span class="badge">{formatLabel(previewStock!.position)}</span>
@@ -497,6 +379,10 @@
 						{previewStock.sides === 'two' ? 'Two sides (Left → Right)' : 'Single side'}
 					</span>
 				</div>
+
+				{#if equipmentOf(previewStock).some((e) => e !== 'none')}
+					<p class="muted small" style="margin: 0">Equipment · {equipmentOf(previewStock).filter((e) => e !== 'none').map((e) => equipmentLabels[e]).join(', ')}</p>
+				{/if}
 
 				<div class="preview-section">
 					<span class="preview-section-title">Posture & Guidance</span>
@@ -574,116 +460,44 @@
 	}
 
 	.filter-section {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		padding: 0.45rem 0.55rem;
-	}
-
-	.filter-row-wrap {
-		display: flex;
-		align-items: center;
+		display: grid;
 		gap: 0.45rem;
 	}
-
-	.filter-tools {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding-top: 0.15rem;
+	.filter-selects {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.45rem;
 	}
-
+	.filter-selects label {
+		display: grid;
+		gap: 0.2rem;
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+	.filter-selects select {
+		min-width: 0;
+		width: 100%;
+		min-height: 44px;
+		font: inherit;
+		font-size: 0.9rem;
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 9px;
+		background: var(--surface);
+		padding: 0.4rem;
+	}
 	.more-filters-btn {
 		background: none;
 		border: none;
-		padding: 0.2rem 0;
+		min-height: 44px;
+		text-align: left;
+		padding: 0;
 		font: inherit;
-		font-size: 0.78rem;
-		font-weight: 700;
-		color: var(--accent);
-		cursor: pointer;
-	}
-
-	.sort-label {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-size: 0.72rem;
-		font-weight: 700;
-		color: var(--muted);
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-	}
-
-	.sort-select {
-		font: inherit;
-		font-size: 0.8rem;
-		text-transform: none;
-		letter-spacing: 0;
-		color: var(--text);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.2rem 0.4rem;
-	}
-
-	.filter-group-label {
-		font-size: 0.72rem;
-		font-weight: 700;
-		color: var(--muted);
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-		width: 54px;
-		flex-shrink: 0;
-	}
-
-	.category-pills {
-		display: flex;
-		gap: 0.3rem;
-		overflow-x: auto;
-		scrollbar-width: none;
-		-ms-overflow-style: none;
-		padding-bottom: 2px;
-		flex: 1;
-	}
-	.filter-row-wrap:has(.wrap) {
-		align-items: flex-start;
-	}
-	.filter-row-wrap:has(.wrap) .filter-group-label {
-		padding-top: 0.3rem;
-	}
-	.category-pills.wrap {
-		flex-wrap: wrap;
-		overflow-x: visible;
-	}
-	.category-pills::-webkit-scrollbar {
-		display: none;
-	}
-
-	.cat-pill {
-		flex: 0 0 auto;
-		border: 1px solid var(--border);
-		background: var(--surface);
-		color: var(--muted);
-		border-radius: 999px;
-		padding: 0.2rem 0.55rem;
-		font: inherit;
-		font-size: 0.74rem;
+		font-size: 0.85rem;
 		font-weight: 600;
+		color: var(--accent-strong);
 		cursor: pointer;
-		touch-action: manipulation;
-		transition: background 0.12s, color 0.12s, border-color 0.12s;
 	}
-	.cat-pill.active {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: #ffffff;
-	}
-
 	.filter-status-bar {
 		display: flex;
 		align-items: center;
@@ -708,123 +522,66 @@
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: 0;
 		padding-right: 2px;
 	}
 
 	.stock-stretch-card {
 		display: flex;
 		align-items: center;
-		gap: 0.65rem;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		padding: 0.5rem 0.65rem;
-		cursor: pointer;
-		touch-action: manipulation;
-		transition: background 0.12s, border-color 0.12s, transform 0.06s;
+		gap: 0.2rem;
+		border-bottom: 1px solid var(--border);
+		padding: 0.45rem 0;
 	}
-	.stock-stretch-card:hover {
-		background: var(--surface);
-		border-color: var(--accent);
-	}
-	.stock-stretch-card:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-	.stock-stretch-card:active {
-		transform: scale(0.99);
-	}
-
-	.stock-stretch-info {
+	.stock-preview-btn {
+		display: flex;
 		flex: 1;
 		min-width: 0;
+		align-items: center;
+		gap: 0.6rem;
+		background: none;
+		border: none;
+		padding: 0;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
-
-	.stock-title-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 0.4rem;
-		margin-bottom: 0.15rem;
+	.stock-stretch-info {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+		gap: 0.15rem;
 	}
-
 	.stock-stretch-name {
-		font-weight: 700;
-		font-size: 0.9rem;
-		line-height: 1.25;
-		/* Two lines so names like "Dumbbell Ulnar Deviation Hold" stay readable. */
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-	}
-
-	.micro-tag.time-tag {
-		font-weight: 700;
-		color: var(--text);
-	}
-
-	.stock-tag-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-		margin-bottom: 0.25rem;
-	}
-
-	.micro-tag {
-		font-size: 0.68rem;
 		font-weight: 600;
-		padding: 0.1rem 0.35rem;
-		border-radius: 4px;
-		background: var(--surface);
-		border: 1px solid var(--border);
+		font-size: 0.95rem;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
+	.stock-meta {
 		color: var(--muted);
-		white-space: nowrap;
+		font-size: 0.8rem;
 	}
-
-	.stock-stretch-desc {
-		font-size: 0.75rem;
-		color: var(--muted);
-		margin: 0;
-		line-height: 1.35;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-	}
-
-	.micro-tag.in-routine-tag {
-		color: var(--ok);
-		border-color: var(--ok);
-	}
-
 	.fav-btn {
-		flex-shrink: 0;
-		margin: -0.35rem -0.2rem 0 0;
-		padding: 0.2rem 0.3rem;
+		flex: 0 0 44px;
+		width: 44px;
+		height: 44px;
 		border: 0;
 		background: none;
 		color: var(--muted);
-		font-size: 1.1rem;
-		line-height: 1;
+		font-size: 1.35rem;
 		cursor: pointer;
 		touch-action: manipulation;
 	}
-
 	.fav-btn.on {
-		color: #e8a317;
+		color: #b7791f;
 	}
-
-	.cat-pill.list-pill:not(.active) {
-		border-style: dashed;
-	}
-
 	.stock-add-btn {
-		font-weight: 700;
-		padding-inline: 0.65rem;
+		min-width: 44px;
+		min-height: 44px;
+		font-weight: 600;
+		padding-inline: 0.5rem;
 		flex-shrink: 0;
 	}
 

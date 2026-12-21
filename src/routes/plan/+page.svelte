@@ -311,7 +311,7 @@
 		border: 1px solid var(--border); background: var(--surface); color: var(--text);
 		border-radius: 999px; padding: 0.25rem 0.7rem; font: inherit; font-size: 0.85rem; cursor: pointer;
 	}
-	.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 	.small-chip { padding: 0.15rem 0.55rem; font-size: 0.78rem; }
 	.sub { display: flex; flex-direction: column; gap: 0.3rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
 	.name { font-weight: 600; }
@@ -337,7 +337,7 @@
 	}
 	.step.done + .step::before { background: var(--accent); }
 	.dot { position: relative; }
-	.step.cur .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.step.cur .dot { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 	.step.done .dot { border-color: var(--accent); color: var(--accent); }
 	.moves, .crit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 	.moves { gap: 0.4rem; }

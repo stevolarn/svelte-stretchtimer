@@ -483,7 +483,7 @@
 	.chip.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 
 	/* step 2 */
@@ -522,7 +522,7 @@
 		font-size: 0.85rem;
 		font-weight: 800;
 		line-height: 1;
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.row.on .box {
 		background: var(--accent);

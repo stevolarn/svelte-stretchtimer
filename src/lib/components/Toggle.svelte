@@ -77,6 +77,7 @@
 		transition: transform 0.15s;
 	}
 	.switch.on .knob {
+		background: var(--on-accent);
 		transform: translateX(1.3rem);
 	}
 </style>

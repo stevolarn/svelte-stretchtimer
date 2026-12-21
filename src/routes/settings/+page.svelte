@@ -293,8 +293,8 @@
 
 <h1 class="page-title">Settings</h1>
 
-<section class="set-section">
-	<h2 class="section-label">Appearance</h2>
+<details class="set-section" open>
+	<summary class="section-label">Appearance</summary>
 	<div class="card set-card">
 		<div class="set-row">
 			<span class="set-label">Theme</span>
@@ -310,10 +310,10 @@
 			/>
 		</div>
 	</div>
-</section>
+</details>
 
-<section class="set-section">
-	<h2 class="section-label">Sounds</h2>
+<details class="set-section">
+	<summary class="section-label">Sounds</summary>
 	<div class="card set-card">
 		<div class="set-row">
 			<label class="set-label" for="cue-volume">Volume</label>
@@ -362,10 +362,10 @@
 			<button class="btn small cue-test" onclick={() => vibrate([80, 60, 80])} aria-label="Test vibration">Test</button>
 		</div>
 	</div>
-</section>
+</details>
 
-<section class="set-section">
-	<h2 class="section-label">Workouts</h2>
+<details class="set-section">
+	<summary class="section-label">Workouts</summary>
 	<div class="card set-card">
 		<div class="set-row">
 			<Toggle
@@ -411,10 +411,10 @@
 			</div>
 		{/if}
 	</div>
-</section>
+</details>
 
-<section class="set-section">
-	<h2 class="section-label">Tracking &amp; prompts</h2>
+<details class="set-section">
+	<summary class="section-label">Tracking &amp; prompts</summary>
 	<div class="card set-card">
 		<div class="set-row set-stack">
 			<div class="set-text">
@@ -447,10 +447,10 @@
 			{/if}
 		{/each}
 	</div>
-</section>
+</details>
 
-<section class="set-section">
-	<h2 class="section-label">Reminders</h2>
+<details class="set-section">
+	<summary class="section-label">Reminders</summary>
 	<div class="card set-card">
 		<div class="set-row">
 			<Toggle
@@ -563,10 +563,10 @@
 			{/if}
 		{/if}
 	</div>
-</section>
+</details>
 
-<section class="set-section">
-	<h2 class="section-label">Backup &amp; data</h2>
+<details class="set-section">
+	<summary class="section-label">Backup &amp; data</summary>
 	<div class="card set-card">
 		<div class="set-row set-stack">
 			<div class="set-text">
@@ -687,10 +687,10 @@
 		</div>
 	</div>
 	<p class="muted small set-foot">🔒 Everything stays on this device. Nothing is uploaded unless you save a backup somewhere yourself.</p>
-</section>
+</details>
 
-<section class="set-section">
-	<h2 class="section-label">App</h2>
+<details class="set-section">
+	<summary class="section-label">App</summary>
 	<div class="card set-card">
 		<a class="set-row set-link" href="/learn">
 			<div class="set-text">
@@ -779,7 +779,7 @@
 		{/if}
 	</div>
 	<p class="muted small set-foot">Stretch & Recovery · v{__APP_VERSION__}</p>
-</section>
+</details>
 
 <style>
 	.page-title {
@@ -791,8 +791,17 @@
 		margin-top: 1.1rem;
 	}
 	.set-section .section-label {
-		margin: 0 0 0.4rem 0.2rem;
+		cursor: pointer;
+		padding: 0.8rem 0.9rem;
+		border-bottom: 1px solid var(--border);
+		font-size: 1rem;
+		letter-spacing: 0;
+		text-transform: none;
+		color: var(--text);
+		margin: 0;
 	}
+	.set-section[open] .section-label { margin-bottom: 0.4rem; }
+
 	.set-card {
 		padding: 0 1rem;
 	}
@@ -833,7 +842,7 @@
 	.day-chip.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.set-row {
 		display: flex;

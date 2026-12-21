@@ -195,7 +195,7 @@
 		margin-left: 0.3rem;
 		font-size: 0.7rem;
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 		border-radius: 999px;
 		padding: 0 0.35rem;
 	}

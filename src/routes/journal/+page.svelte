@@ -40,6 +40,7 @@
 	const goalName = $derived({ recovery: 'recovery', prevention: 'prevention', flexibility: 'flexibility', strength: 'strength' }[settings.goal ?? 'recovery']);
 
 	let editing = $state<PainEntry | null | undefined>(undefined);
+	let journalView = $state<'overview' | 'history'>('overview');
 	let range = $state<JournalRange>('30d');
 	let show = $state<'all' | 'pain' | 'sessions'>('all');
 	let heatChoice = $state<'pain' | 'practice' | null>(null);
@@ -281,8 +282,10 @@
 	}
 	function pickDay(key: string, max: number | null) {
 		if (max === null && !practisedDays.has(key)) return;
-		dayFilter = dayFilter === key ? null : key;
+		dayFilter = key;
+		journalView = 'history';
 		shown = 20;
+		window.scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
 	$effect(() => {
@@ -335,6 +338,10 @@
 		</div>
 		<ProgressChecks />
 	{:else}
+		<Segmented bind:value={journalView as string} label="Journal view" options={[
+			{ value: 'overview', label: 'Overview' },
+			{ value: 'history', label: 'History' }
+		]} onchange={() => { dayFilter = null; shown = 20; }} />
 		<Segmented
 			bind:value={range as string}
 			options={rangeOptions}
@@ -392,6 +399,7 @@
 			</section>
 		{/snippet}
 
+		{#if journalView === 'overview'}
 		{#if !painFirst && show !== 'pain'}
 			{@render practiceCard()}
 		{/if}
@@ -429,9 +437,14 @@
 					{/each}
 				</div>
 			</div>
-			{#if dayFilter}
-				<button class="pill" type="button" onclick={() => (dayFilter = null)}>Showing {dayLabel(dayFilter)} ✕</button>
+			{#if heatPain}
+				<div class="heat-key small muted" aria-label="Pain colour legend">
+					<span><i style:background={painColor(1)}></i>1 Low</span>
+					<span><i style:background={painColor(5)}></i>5 Moderate</span>
+					<span><i style:background={painColor(10)}></i>10 High</span>
+				</div>
 			{/if}
+			<p class="small muted heat-help">Tap a day to view its entries.</p>
 		</section>
 
 		{#if hasData && show !== 'sessions'}
@@ -457,8 +470,8 @@
 		{/if}
 
 		{#if allActivity.length && show !== 'pain'}
-			<section class="card">
-				<h2>Body balance</h2>
+			<details class="card detail-chart">
+				<summary>Body balance</summary>
 				<p class="small muted aim">{coverageNote}</p>
 				<ul class="regions">
 					{#each coverage as r (r.id)}
@@ -471,14 +484,14 @@
 						</li>
 					{/each}
 				</ul>
-			</section>
+			</details>
 		{/if}
 
 		<ProgressChecks />
 
 		{#if steps.length && show !== 'pain'}
-			<section class="card">
-				<h2>Progression</h2>
+			<details class="card detail-chart">
+				<summary>Progression</summary>
 				<p class="small muted aim">Each step your routines have taken in this period.</p>
 				<ul class="steps">
 					{#each steps.slice(0, 12) as h, i (i)}
@@ -491,12 +504,12 @@
 						</li>
 					{/each}
 				</ul>
-			</section>
+			</details>
 		{/if}
 
 		{#if loads.length && show !== 'pain'}
-			<section class="card">
-				<h2>Weights &amp; bands</h2>
+			<details class="card detail-chart">
+				<summary>Weights &amp; bands</summary>
 				<p class="small muted aim">The load you used on each move, every session it changed. Set loads in the routine editor.</p>
 				<ul class="loads">
 					{#each loads as h (h.name)}
@@ -524,12 +537,12 @@
 						</li>
 					{/each}
 				</ul>
-			</section>
+			</details>
 		{/if}
 
 		{#if entries.length && show !== 'sessions'}
-			<section class="card">
-				<h2>Where it hurts</h2>
+			<details class="card detail-chart">
+				<summary>Where it hurts</summary>
 				<BodyMap bind:view={() => view, (v) => ((view = v), (viewTouched = true))} {marks} showToggle />
 				<ul class="trends">
 					{#each trends as t (t.area)}
@@ -544,12 +557,12 @@
 						</li>
 					{/each}
 				</ul>
-			</section>
+			</details>
 		{/if}
 
 		{#if muscles.length && show !== 'pain'}
-			<section class="card">
-				<h2>Muscles worked</h2>
+			<details class="card detail-chart">
+				<summary>Muscles worked</summary>
 				<p class="small muted aim">Time each group spent working across {activity.length} {activity.length === 1 ? 'session' : 'sessions'} in this period (holds and reps, both sides).</p>
 				{#each muscles.slice(0, 12) as m (m.muscle)}
 					<div class="bar">
@@ -558,12 +571,12 @@
 						<span class="small muted n" title="{m.count} {m.count === 1 ? 'session' : 'sessions'}">{workLabel(m.seconds)}<span class="times">{` · ${m.count}×`}</span></span>
 					</div>
 				{/each}
-			</section>
+			</details>
 		{/if}
 
 		{#if nerve.length && show !== 'sessions'}
-			<section class="card">
-				<h2>Nerve &amp; night symptoms</h2>
+			<details class="card detail-chart">
+				<summary>Nerve &amp; night symptoms</summary>
 				<p class="small muted">Days with each, last 4 weeks vs the 4 before. Log them as spot types (pins &amp; needles, numb, weak) or “Woke me in the night”.</p>
 				<ul class="trends">
 					{#each nerve as c (c.key)}
@@ -580,13 +593,13 @@
 				{#if nerveRising(nerve)}
 					<p class="small nerve-warn">Numbness or weakness is turning up more often. Worth mentioning to a GP or physio, especially if it’s spreading or you’re dropping things.</p>
 				{/if}
-			</section>
+			</details>
 		{/if}
 
 		{#each [{ title: 'Most common causes', rows: causes }, { title: 'What helped', rows: helped }] as block (block.title)}
 			{#if block.rows.length && show !== 'sessions'}
-				<section class="card">
-					<h2>{block.title}</h2>
+				<details class="card detail-chart">
+					<summary>{block.title}</summary>
 					{#each block.rows as r (r.value)}
 						<div class="bar">
 							<span class="small bl">{r.label}</span>
@@ -594,11 +607,15 @@
 							<span class="small muted n">{r.count}</span>
 						</div>
 					{/each}
-				</section>
+				</details>
 			{/if}
 		{/each}
 
+		{:else}
 		<section>
+			{#if dayFilter}
+				<button class="pill" type="button" onclick={() => (dayFilter = null)}>Showing {dayLabel(dayFilter)} ✕</button>
+			{/if}
 			{#if groups.length === 0}
 				<p class="muted small">No entries for this selection.</p>
 			{/if}
@@ -657,6 +674,7 @@
 				<button class="btn ghost" type="button" onclick={() => (shown += 20)}>Show more</button>
 			{/if}
 		</section>
+		{/if}
 	{/if}
 </div>
 
@@ -709,6 +727,14 @@
 {/if}
 
 <style>
+	.detail-chart summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+	.detail-chart[open] summary { margin-bottom: 0.65rem; }
+
+	.heat-key { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.65rem; }
+	.heat-key span { display: inline-flex; align-items: center; gap: 0.3rem; }
+	.heat-key i { width: 0.85rem; height: 0.85rem; border-radius: 3px; }
+	.heat-help { margin: 0.4rem 0 0; }
+
 	.page { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 	.head h1 { margin: 0; font-size: 1.4rem; }
 	.link { color: var(--accent); text-decoration: none; }
@@ -720,7 +746,7 @@
 		border: 1px solid var(--border); background: var(--surface); color: var(--text);
 		border-radius: 999px; padding: 0.25rem 0.7rem; font: inherit; font-size: 0.85rem; cursor: pointer;
 	}
-	.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 	.heat-head { align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
 	.heat-head h2 { margin: 0; }
 	.heat { overflow-x: auto; padding-bottom: 0.25rem; }
