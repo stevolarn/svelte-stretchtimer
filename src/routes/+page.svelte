@@ -87,17 +87,7 @@
 	});
 	const due = $derived(dueToday(routines, now));
 	const upNext = $derived(due[0] ?? null);
-	const scheduled = $derived(scheduledOn(routines, todayKey(now)));
-	const completedToday = $derived([
-		...scheduled.filter((item) => item.done >= item.target).map((item) => ({
-			routine: item.routine,
-			why: [item.times.map(formatTime).join(', '), item.target > 1 ? `${item.target}/${item.target} today` : 'Completed today'].filter(Boolean).join(' · ')
-		})),
-		...routines.filter((r) => !scheduled.some((item) => item.routine.id === r.id) && !due.some((item) => item.routine.id === r.id) && playsOn(r, todayKey(now)) > 0).map((r) => ({
-			routine: r,
-			why: 'Completed today'
-		}))
-	]);
+	const completedToday = $derived(routines.some((r) => playsOn(r, todayKey(now)) > 0));
 	let showPlanModal = $state(false);
 	let showWeekModal = $state(false);
 
@@ -415,7 +405,7 @@
 				</li>
 			{/each}
 		</ul>
-	{:else if completedToday.length > 0}
+	{:else if completedToday}
 		<p class="today-empty"><strong>All done for today ✓</strong></p>
 	{:else if hasSchedule}
 		<p class="today-empty"><strong>Rest day</strong><span class="muted small">Nothing scheduled. A micro-break still counts.</span></p>
@@ -423,23 +413,6 @@
 		<p class="today-empty"><strong>Make your first routine</strong><span class="muted small">Pick a ready-made flow or build your own.</span></p>
 	{:else}
 		<p class="today-empty"><strong>Plan your week</strong><span class="muted small">Give routines days and times to see what's next.</span></p>
-	{/if}
-	{#if completedToday.length > 0}
-		<h2 class="completed-heading">Completed</h2>
-		<ul class="today-routines completed" aria-label="Today's completed routines">
-			{#each completedToday as item (item.routine.id)}
-				<li class="daily-routine">
-					<a class="daily-link" href={`/routine/${item.routine.id}`} aria-label={`View or edit ${item.routine.name || 'routine'}`}>
-						<strong>{item.routine.name || 'Untitled routine'}</strong>
-						<span class="muted small">{item.why} · {routineLength(item.routine)}</span>
-					</a>
-					<span class="daily-done" aria-label="Completed">✓</span>
-					<button class="daily-play" onclick={() => play(item.routine, gentleToday)} disabled={item.routine.stretches.length === 0} aria-label={`Play ${item.routine.name || 'routine'} again`}>
-						<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
-					</button>
-				</li>
-			{/each}
-		</ul>
 	{/if}
 	{#if flare || easeOff}
 		<p class="muted small gentle-note">{flare ? 'Flare-up' : 'Worse this morning'} · gentle versions today</p>
@@ -928,19 +901,6 @@
 		color: var(--on-accent);
 	}
 	.daily-play:disabled { opacity: 0.45; cursor: default; }
-	.daily-done {
-		color: var(--ok);
-		font-size: 1.1rem;
-	}
-	.completed-heading {
-		margin-top: 0.75rem;
-		color: var(--muted);
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-	.completed .daily-link strong {
-		font-weight: 500;
-	}
 	.today-empty {
 		display: flex;
 		flex-direction: column;
