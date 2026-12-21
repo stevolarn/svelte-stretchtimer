@@ -39,7 +39,7 @@
 		streak,
 		undoLastPain
 	} from '$lib/stores.svelte';
-	import { buildTimeline, durationText, repPosition, stretchDurationLabel, timelineTotal } from '$lib/timeline';
+	import { buildTimeline, clampRest, durationText, repPosition, routineBlocks, stretchDurationLabel, timelineTotal } from '$lib/timeline';
 	import { formatSeconds, todayKey } from '$lib/time';
 	import { currentStreak } from '$lib/streak';
 	import { painZone, progressRoutine, readyToProgress, zoneAdvice, PROGRESS_AFTER_DEFAULT } from '$lib/recovery';
@@ -68,6 +68,8 @@
 		gentle = page.url.searchParams.get('gentle') === '1' || ((!!settings.flare || settings.badDay === todayKey()) && page.params.id !== MICRO_BREAK_ID);
 	});
 	const routine = $derived(saved && gentle ? gentleVersion(saved) : saved);
+	const blocks = $derived(routine ? routineBlocks(routine) : []);
+	const automaticBreak = $derived(settings.breaksEnabled ? Math.max(0, Math.round(routine?.breakSeconds ?? settings.breakSeconds)) : 0);
 	const total = $derived(routine ? timelineTotal(buildTimeline(routine, settings)) : 0);
 	const fullTotal = $derived(saved ? timelineTotal(buildTimeline(saved, settings)) : 0);
 
@@ -437,18 +439,37 @@
 			</div>
 
 			<ol class="idle-list">
-				{#each routine.stretches as s, i (s.id)}
-					<li>
-						<button class="idle-row" onclick={() => (previewStretch = s)} aria-label={`Show ${s.name || 'stretch'}`}>
-							<span class="idle-num">{i + 1}</span>
-							<PhotoThumb photoId={s.photoId} iconKey={s.iconKey} name={s.name} size={48} rounded={9} />
-							<span class="idle-text">
-								<span class="idle-name">{s.name || 'Untitled stretch'}</span>
-								<span class="idle-dur muted small">{stretchDurationLabel(s)}{#if s.load?.trim()} · {s.load.trim()}{/if}</span>
-							</span>
-							<span class="idle-chev" aria-hidden="true">›</span>
-						</button>
-					</li>
+				{#each blocks as block (block.stretches[0].id)}
+					{#if block.rounds > 1}
+						<li class="idle-repeat">
+							<svg class="idle-block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 3 4 4-4 4M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 0 1-2 2H3" /></svg>
+							<strong>Repeat ×{block.rounds}</strong>
+							<span class="muted">{#if block.restBetween || automaticBreak}{durationText(block.restBetween || automaticBreak)} between rounds{:else}No rest between rounds{/if}</span>
+						</li>
+					{/if}
+					{#each block.stretches as s, j (s.id)}
+						{@const i = routine.stretches.indexOf(s)}
+						{@const last = i === routine.stretches.length - 1}
+						{@const rest = clampRest(s.restAfter)}
+						<li class:idle-in-repeat={block.rounds > 1}>
+							<button class="idle-row" onclick={() => (previewStretch = s)} aria-label={`Show ${s.name || 'stretch'}`}>
+								<span class="idle-num">{i + 1}</span>
+								<PhotoThumb photoId={s.photoId} iconKey={s.iconKey} name={s.name} size={48} rounded={9} />
+								<span class="idle-text">
+									<span class="idle-name">{s.name || 'Untitled stretch'}</span>
+									<span class="idle-dur muted small">{stretchDurationLabel(s)}{#if s.load?.trim()} · {s.load.trim()}{/if}</span>
+								</span>
+								<span class="idle-chev" aria-hidden="true">›</span>
+							</button>
+						</li>
+						{#if rest > 0 && (!last || (routine.sets ?? 1) > 1)}
+							<li class="idle-rest" class:idle-in-repeat={block.rounds > 1 && j < block.stretches.length - 1}>
+								<svg class="idle-block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M10 8v8M14 8v8" /></svg>
+								<span>Rest{last ? ' between sets' : block.rounds > 1 && j === block.stretches.length - 1 ? ' after repeat' : ''}</span>
+								<strong>{durationText(rest)}</strong>
+							</li>
+						{/if}
+					{/each}
 				{/each}
 			</ol>
 			{#if previewStretch}
@@ -460,7 +481,7 @@
 					<label class="gentle-toggle" class:on={gentle}>
 						<input type="checkbox" bind:checked={gentle} />
 						<span>
-							<strong>🌧 Bad day? Gentle version</strong>
+							<strong>Bad day? Gentle version</strong>
 							<small class="muted"
 								>{gentle
 									? `Shorter holds, half the reps, half effort, one set · ${formatSeconds(total)} instead of ${formatSeconds(fullTotal)}. Still counts.`
@@ -1023,6 +1044,35 @@
 	}
 	.idle-list li + li {
 		border-top: 1px solid var(--border);
+	}
+	.idle-list .idle-repeat, .idle-list .idle-rest {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.5rem;
+		padding: 0.55rem 0.65rem;
+		font-size: 0.85rem;
+		background: var(--surface-2);
+		border-radius: 8px;
+	}
+	.idle-repeat {
+		color: var(--accent);
+	}
+	.idle-block-icon {
+		width: 1.1rem;
+		height: 1.1rem;
+		flex-shrink: 0;
+	}
+	.idle-rest {
+		color: var(--muted);
+	}
+	.idle-rest strong {
+		margin-left: auto;
+		color: var(--text);
+	}
+	.idle-list .idle-in-repeat {
+		margin-left: 0.4rem;
+		border-left: 2px solid color-mix(in srgb, var(--accent) 65%, var(--border));
 	}
 	.idle-num {
 		width: 1.2rem;
