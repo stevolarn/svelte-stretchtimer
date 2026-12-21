@@ -596,9 +596,11 @@
 					<ProgressRing progress={fraction} size={188} stroke={11} reverse={!!(segment.reps && repPos)}>
 						<div class="ring-center">
 							{#if segment.reps && repPos}
-								<span class="ring-kicker ring-phase" class:is-down={repPos.phase === 'down'}>{repPos.phase === 'up' ? '▲ Up' : '▼ Down'}</span>
-								<span class="ring-num">{Math.max(1, Math.ceil(repPos.phaseRemaining - 1e-6))}</span>
-								<span class="ring-unit">{player.status === 'paused' ? 'Paused' : `Rep ${repPos.rep} / ${segment.reps}`}</span>
+								<span class="ring-kicker">{player.status === 'paused' ? 'Rep · Paused' : 'Rep'}</span>
+								<span class="rep-count" aria-label={`Rep ${repPos.rep} of ${segment.reps}`}>
+									<span class="ring-num">{repPos.rep}</span><span class="rep-total">/{segment.reps}</span>
+								</span>
+								<span class="ring-phase" class:is-down={repPos.phase === 'down'}>{repPos.phase === 'up' ? '▲ Up' : '▼ Down'} · {Math.max(1, Math.ceil(repPos.phaseRemaining - 1e-6))}s</span>
 							{:else}
 								<span class="ring-num" class:long-time={secondsLeft >= 600}>{secondsLeft >= 60 ? formatSeconds(secondsLeft) : secondsLeft}</span>
 								<span class="ring-unit">{player.status === 'paused' ? 'Paused' : secondsLeft >= 60 ? 'min' : 'sec'}</span>
@@ -1347,11 +1349,27 @@
 		text-transform: uppercase;
 		color: var(--muted);
 	}
+	.rep-count {
+		display: flex;
+		align-items: baseline;
+		justify-content: center;
+		gap: 0.2rem;
+	}
+	.rep-total {
+		font-size: 1.6rem;
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
 	.ring-phase {
+		margin-top: 0.35rem;
+		font-size: 1.05rem;
+		font-weight: 700;
+		white-space: nowrap;
 		color: var(--accent);
 	}
 	.ring-phase.is-down {
-		color: var(--muted);
+		color: var(--text);
 	}
 	.ring-unit {
 		margin-top: 0.2rem;
