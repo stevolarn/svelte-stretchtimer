@@ -49,8 +49,8 @@
 	});
 
 	const key = $derived(resolveIconKey(iconKey, name));
-	/** Stretches with no matching drawing show the app's logo mark instead of a pose. */
-	const isLogo = $derived(!poses[key] || key === 'stretch');
+	/** Stretches with no matching drawing show a neutral image placeholder. */
+	const isPlaceholder = $derived(!poses[key] || key === 'stretch');
 	const pose = $derived(renderPose(poses[key] ?? poses.stretch));
 	const moving = $derived(animated && !reducedMotion);
 
@@ -86,7 +86,9 @@
 	class:animated={moving}
 	viewBox="0 0 100 80"
 	style="width: {typeof size === 'number' ? `${size}px` : size}; height: auto; aspect-ratio: 5/4; border-radius: {typeof rounded === 'number' ? `${rounded}px` : rounded}; overflow: hidden;"
-	aria-hidden="true"
+	aria-hidden={!isPlaceholder}
+	role="img"
+	aria-label={isPlaceholder ? 'No diagram available' : undefined}
 >
 	<defs>
 		<linearGradient id="{uid}-ill-bg" x1="0" y1="0" x2="1" y2="1">
@@ -109,10 +111,15 @@
 		</marker>
 	</defs>
 
-	<rect width="100" height="80" {rx} fill="url(#{uid}-ill-bg)" />
+	<rect width="100" height="80" {rx} fill={isPlaceholder ? 'var(--surface-2)' : `url(#${uid}-ill-bg)`} />
 
-	{#if isLogo}
-		<image href="/icon.svg" x="24" y="14" width="52" height="52" />
+	{#if isPlaceholder}
+		<g transform="translate(32 22) scale(1.5)" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+			<path d="M10 3h9a2 2 0 0 1 2 2v9M21 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 0.6-1.4" />
+			<path d="m3 17 5-5 5 5" />
+			<circle cx="16" cy="8" r="1.5" />
+			<path d="M2 2 22 22" />
+		</g>
 	{:else}
 	{#each pose.layers as layer, i (i)}
 		{#if layer.tag === 'rect'}
