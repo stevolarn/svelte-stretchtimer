@@ -95,6 +95,8 @@ export interface PoseDef {
 	frames: [Angles, ...Partial<Angles>[]];
 	/** cycle frames A→B→C→A instead of ping-pong */
 	loop?: boolean;
+	/** Start a configured rep at the last frame when the authored sequence begins with lowering. */
+	repStartAtEnd?: boolean;
 	dur?: number;
 	/** joint kept at a fixed x across frames */
 	anchor?: JointName;

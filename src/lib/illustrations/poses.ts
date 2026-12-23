@@ -112,6 +112,7 @@ export const poses: Record<string, PoseDef> = {
 		arrows: [{ at: 'hand', d: 'M3 4q-4 4 -9 3', gold: true }]
 	},
 	'scapular-squeeze': {
+		still: 1,
 		frames: [
 			{ ...STAND, arm: -10, forearm: 70, farArm: -14, farForearm: 66 },
 			{ arm: -38, forearm: 52, farArm: -42, farForearm: 48, bend: 1 }
@@ -171,6 +172,7 @@ export const poses: Record<string, PoseDef> = {
 		arrows: [{ at: 'hand', d: 'M-4 -6a6 6 0 1 1 -3 9' }]
 	},
 	'chair-dips': {
+		repStartAtEnd: true,
 		// hands on the bench edge behind, hips just in front of it; the dip bends the elbows back to 90° and drops the hips
 		frames: [
 			{ torso: 176, arm: -15, forearm: -15, farArm: -18, farForearm: -18, thigh: 70, shin: 15, farThigh: 68, farShin: 13 },
@@ -644,6 +646,7 @@ export const poses: Record<string, PoseDef> = {
 		glow: [['pelvis', 'knee']]
 	},
 	squat: {
+		repStartAtEnd: true,
 		frames: [
 			{ ...STAND, arm: 90, forearm: 90, farArm: 88, farForearm: 88 },
 			{ torso: 145, head: 160, arm: 92, forearm: 92, farArm: 90, farForearm: 90, thigh: 82, shin: -16, farThigh: 80, farShin: -18 }
@@ -675,6 +678,7 @@ export const poses: Record<string, PoseDef> = {
 		glow: [['pelvis', 'knee']]
 	},
 	'reverse-lunge': {
+		repStartAtEnd: true,
 		frames: [
 			{ ...STAND, arm: -25, forearm: 55, farArm: -30, farForearm: 50, thigh: 0, shin: 0, farThigh: -4, farShin: 0 },
 			SPLIT
@@ -685,6 +689,7 @@ export const poses: Record<string, PoseDef> = {
 		glow: [['pelvis', 'knee']]
 	},
 	'push-up': {
+		repStartAtEnd: true,
 		frames: [HIGH_PLANK, { torso: 96, head: 96, arm: -108, forearm: -2, farArm: -110, farForearm: -4, thigh: -84, shin: -84, farThigh: -84, farShin: -84 }],
 		mat: true,
 		anchor: 'foot',
@@ -1538,6 +1543,7 @@ export const poses: Record<string, PoseDef> = {
 		glow: [['pelvis', 'knee']]
 	},
 	'band-wide-squat': {
+		repStartAtEnd: true,
 		view: 'front',
 		frames: [
 			{ ...FRONT, arm: 30, forearm: -70, farArm: -30, farForearm: 70, thigh: 20, shin: 12, farThigh: -20, farShin: -12 },
@@ -1550,6 +1556,7 @@ export const poses: Record<string, PoseDef> = {
 		glow: [['pelvis', 'knee'], ['pelvis', 'farKnee']]
 	},
 	'band-narrow-squat': {
+		repStartAtEnd: true,
 		view: 'front',
 		frames: [
 			{ ...FRONT, arm: 30, forearm: -70, farArm: -30, farForearm: 70, thigh: 8, shin: 2, farThigh: -8, farShin: -2 },
@@ -1640,6 +1647,7 @@ export const poses: Record<string, PoseDef> = {
 		arrows: [{ at: 'hand', d: 'M2 10q8 -2 9 -9', gold: true }]
 	},
 	'ball-squeeze': {
+		still: 1,
 		frames: [
 			{ ...CHAIR, arm: 50, forearm: 92 },
 			{ torso: 177, arm: 52 }
@@ -2074,6 +2082,7 @@ export const poses: Record<string, PoseDef> = {
 
 	/* -------------------------------------------- Finger extensor band (one hand) */
 	'finger-band': {
+		still: 1,
 		view: 'front',
 		frames: [
 			{ ...CHAIR_FRONT, arm: 30, forearm: 140, palm: 150, farArm: -8, farForearm: 20 },
@@ -2090,6 +2099,7 @@ export const poses: Record<string, PoseDef> = {
 		]
 	},
 	'thumb-band': {
+		still: 1,
 		view: 'front',
 		frames: [
 			{ ...CHAIR_FRONT, arm: 30, forearm: 140, palm: 150, farArm: -8, farForearm: 20 },
@@ -2183,6 +2193,7 @@ export const poses: Record<string, PoseDef> = {
 
 	/* ------------------------------------------------------- Wrist dumbbell */
 	'db-wrist-extension': {
+		still: 1,
 		frames: [{ ...CHAIR, torso: 166, head: 172, arm: 36, forearm: 90, palm: 72 }, { palm: 118 }],
 		dur: 2.4,
 		anchor: 'pelvis',
@@ -2191,14 +2202,16 @@ export const poses: Record<string, PoseDef> = {
 		arrows: [{ at: 'hand', d: 'M6 2v-8', gold: true }]
 	},
 	'db-wrist-flexion': {
-		frames: [{ ...CHAIR, torso: 166, head: 172, arm: 36, forearm: 90, palm: 118 }, { palm: 72 }],
+		still: 1,
+		frames: [{ ...CHAIR, torso: 166, head: 172, arm: 36, forearm: 90, palm: 72 }, { palm: 90 }, { palm: 118 }],
 		dur: 2.4,
 		anchor: 'pelvis',
-		props: [...SEAT, { type: 'dumbbell', at: 'hand', angle: [28, -18] }],
+		props: [...SEAT, { type: 'dumbbell', at: 'hand', angle: [-18, 0, 28] }],
 		glow: [['elbow', 'hand']],
 		arrows: [{ at: 'hand', d: 'M6 -6v8', gold: true }]
 	},
 	'db-forearm-rotation': {
+		still: 1,
 		frames: [{ ...CHAIR, arm: 8, forearm: 90 }, { forearm: 91 }],
 		dur: 2.6,
 		anchor: 'pelvis',
@@ -2207,6 +2220,7 @@ export const poses: Record<string, PoseDef> = {
 		arrows: [{ at: 'hand', d: 'M-2 -8a8 8 0 0 1 10 6', gold: true }]
 	},
 	'db-ulnar-deviation': {
+		still: 1,
 		frames: [{ ...CHAIR, arm: 6, forearm: 10 }, { forearm: 22 }],
 		dur: 2.4,
 		anchor: 'pelvis',
@@ -2215,6 +2229,7 @@ export const poses: Record<string, PoseDef> = {
 		arrows: [{ at: 'hand', d: 'M-6 4v-7', gold: true }]
 	},
 	'db-radial-deviation': {
+		still: 1,
 		frames: [{ ...CHAIR, arm: 6, forearm: 10 }, { forearm: 22 }],
 		dur: 2.4,
 		anchor: 'pelvis',
@@ -2351,6 +2366,7 @@ export const poses: Record<string, PoseDef> = {
 		glow: [['shoulder', 'neck']]
 	},
 	'supine-chin-nod': {
+		still: 1,
 		frames: [
 			{ ...SUPINE, thigh: 140, shin: 18, farThigh: 138, farShin: 16, foot: 108, farFoot: 106 },
 			{ head: -78 }
@@ -2361,6 +2377,7 @@ export const poses: Record<string, PoseDef> = {
 		arrows: [{ at: 'head', d: 'M-2 -8q-6 3 -5 9', gold: true }]
 	},
 	'neck-rotation': {
+		still: 1,
 		view: 'front',
 		frames: [{ ...CHAIR_FRONT, head: 180 }, { head: 184 }, { head: 176 }],
 		dur: 4,

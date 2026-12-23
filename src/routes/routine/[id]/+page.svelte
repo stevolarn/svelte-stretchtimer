@@ -1284,7 +1284,7 @@
 				{#if editingPhotoUrl}
 					<img src={editingPhotoUrl} alt={s.name} />
 				{:else}
-					<StretchIllustration iconKey={s.iconKey} name={s.name} size="100%" rounded={14} />
+					<StretchIllustration iconKey={s.iconKey} name={s.name} tempo={s.mode === 'reps' ? s : undefined} size="100%" rounded={14} />
 				{/if}
 			</div>
 

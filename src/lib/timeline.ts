@@ -1,4 +1,5 @@
-import type { Routine, Segment, Settings } from './types.ts';
+import type { Routine, Segment, Settings, Stretch } from './types.ts';
+import { illustrationExercise } from './stockStretches.ts';
 
 /** Clamp a duration to a sane positive value. */
 export function clampSeconds(value: number, min = 1, max = 3600): number {
@@ -76,16 +77,20 @@ export function clampRepSeconds(value: number | undefined): number {
 	return Math.min(20, Math.max(1, hundredths(v)));
 }
 
-/** Up (lifting) and down (lowering) seconds of one rep; without a valid upSeconds the rep splits evenly. */
-export function repPhaseSeconds(stretch: { repSeconds?: number; upSeconds?: number }): { up: number; down: number } {
+type RepTempo = Partial<Pick<Stretch, 'name' | 'iconKey' | 'repSeconds' | 'upSeconds'>>;
+
+/** Up and down seconds of one rep; eccentric defaults reserve most of the time for lowering. */
+export function repPhaseSeconds(stretch: RepTempo): { up: number; down: number } {
 	const total = clampRepSeconds(stretch.repSeconds);
 	const up = stretch.upSeconds;
 	if (typeof up === 'number' && Number.isFinite(up) && up > 0 && up < total) return { up, down: total - up };
-	return { up: total / 2, down: total / 2 };
+	const eccentric = illustrationExercise(stretch.name, stretch.iconKey)?.type === 'eccentrics';
+	const defaultUp = eccentric ? Math.min(total / 2, Math.max(0.5, total - 10, hundredths(total / 5))) : total / 2;
+	return { up: defaultUp, down: total - defaultUp };
 }
 
 /** Up/down for the editor's steppers (each 0.5-10s, to 0.01s). */
-export function repPhaseEditable(stretch: { repSeconds?: number; upSeconds?: number }): { up: number; down: number } {
+export function repPhaseEditable(stretch: RepTempo): { up: number; down: number } {
 	const total = clampRepSeconds(stretch.repSeconds);
 	const { up } = repPhaseSeconds(stretch);
 	const u = Math.min(10, Math.max(0.5, hundredths(up)));
@@ -231,8 +236,8 @@ function buildSet(routine: Routine, settings: Settings, breakSecs: number): Segm
 	return segments;
 }
 
-/** Tempo of one rep: "2s↑ 3s↓" once up/down are set, else the plain seconds per rep ("3s"). */
-export function repTempoText(stretch: { repSeconds?: number; upSeconds?: number }): string {
+/** Tempo of one rep: show the up/down split when it is asymmetric or explicitly configured. */
+export function repTempoText(stretch: RepTempo): string {
 	const total = clampRepSeconds(stretch.repSeconds);
 	const { up, down } = repPhaseSeconds(stretch);
 	if (up === total / 2 && stretch.upSeconds === undefined) return `${total}s`;

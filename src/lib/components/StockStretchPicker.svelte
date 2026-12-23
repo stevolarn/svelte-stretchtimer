@@ -320,7 +320,7 @@
 				{#each visibleStretches as stock (stock.id)}
 					<div class="stock-stretch-card">
 						<button class="stock-preview-btn" onclick={() => (previewStock = stock)} aria-label={`${stock.name} — show details`}>
-							<StretchIllustration iconKey={stock.iconKey} size={56} rounded={10} animated={false} />
+							<StretchIllustration iconKey={stock.iconKey} name={stock.name} size={56} rounded={10} animated={false} />
 							<span class="stock-stretch-info">
 								<span class="stock-stretch-name">{stock.name}</span>
 								<span class="stock-meta">{amountLabel(stock)}{stock.sides === 'two' ? ' · Both sides' : ''}{inRoutine(stock) ? ' · In routine' : ''}</span>
@@ -368,7 +368,7 @@
 		{/snippet}
 			<div class="preview-content">
 				<div class="preview-illustration-box">
-					<StretchIllustration iconKey={previewStock.iconKey} size="min(100%, 19rem)" rounded={16} />
+					<StretchIllustration iconKey={previewStock.iconKey} name={previewStock.name} size="min(100%, 19rem)" rounded={16} />
 				</div>
 
 				<div class="preview-meta-row">

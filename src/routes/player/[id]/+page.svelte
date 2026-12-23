@@ -578,7 +578,7 @@
 
 				{#if segment.kind === 'break' && nextSegment?.stretch}
 					<div class="stage-visual is-preview">
-						<StretchIllustration iconKey={nextSegment.stretch.iconKey} name={nextSegment.stretch.name} size="100%" rounded={18} animated={false} />
+						<StretchIllustration iconKey={nextSegment.stretch.iconKey} name={nextSegment.stretch.name} side={nextSegment.side} size="100%" rounded={18} animated={false} />
 					</div>
 				{:else if segment.kind === 'break'}
 					<div class="stage-visual stage-rest">☕</div>
@@ -587,7 +587,7 @@
 						{#if photoUrl}
 							<img src={photoUrl} alt={segment.label} />
 						{:else if segment.stretch}
-							<StretchIllustration iconKey={segment.stretch.iconKey} name={segment.stretch.name} size="100%" rounded={18} animated={player.status === 'running'} />
+							<StretchIllustration iconKey={segment.stretch.iconKey} name={segment.stretch.name} {segment} elapsed={player.elapsed} size="100%" rounded={18} animated={player.status === 'running'} />
 						{/if}
 					</button>
 				{/if}
@@ -674,7 +674,7 @@
 				{#if photoUrl && segment?.kind !== 'break'}
 					<img src={photoUrl} alt={cueSeg.label} />
 				{:else}
-					<StretchIllustration iconKey={cueSeg.stretch.iconKey} name={cueSeg.stretch.name} size="100%" rounded={18} />
+					<StretchIllustration iconKey={cueSeg.stretch.iconKey} name={cueSeg.stretch.name} side={cueSeg.side} segment={cueSeg.kind === 'stretch' && segment?.kind === 'stretch' ? cueSeg : undefined} elapsed={player.elapsed} animated={segment?.kind === 'stretch' && player.status === 'running'} size="100%" rounded={18} />
 				{/if}
 			</div>
 			{#if cueSeg.stretch.description}

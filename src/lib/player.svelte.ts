@@ -410,6 +410,9 @@ export function togglePause(): void {
 	const speed = player.speed || settingsSnapshot?.playbackSpeed || 1;
 	if (player.status === 'running') {
 		player.remaining = Math.max(0, ((endAt - Date.now()) / 1000) * speed);
+		const seg = player.segments[player.index];
+		player.elapsed = Math.max(0, seg.seconds - player.remaining);
+		player.rep = repAt(seg, player.elapsed);
 		player.status = 'paused';
 		clearTimer();
 		stopSpeaking();
@@ -487,8 +490,8 @@ export function jumpToCountdown(seconds = 3): void {
 	lastTick = 0;
 	// Re-sync the rep counter to the new position silently (no tick for the jump itself).
 	const seg = player.segments[player.index];
+	if (seg) player.elapsed = Math.max(0, seg.seconds - seconds);
 	if (seg?.reps) {
-		player.elapsed = Math.max(0, seg.seconds - seconds);
 		player.rep = repAt(seg, player.elapsed);
 		lastRep = player.rep;
 		lastHalf = halfAt(seg, player.elapsed);

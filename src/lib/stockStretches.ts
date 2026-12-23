@@ -3192,3 +3192,15 @@ export function resolveIconKey(iconKey?: string, name?: string): string {
 	}
 	return 'stretch';
 }
+
+/** The named stock exercise takes precedence because some drawings are shared
+ * by both holds and repetitions. A renamed/custom exercise can use an
+ * unambiguous illustration assignment, even when it has no library name. */
+export function illustrationExercise(name?: string, iconKey?: string): StockStretch | undefined {
+	const lower = name?.trim().toLowerCase();
+	const named = stockStretches.find((stock) => lower === stock.name.toLowerCase());
+	if (named) return named;
+	if (!iconKey) return undefined;
+	const matches = stockStretches.filter((stock) => stock.iconKey === iconKey);
+	return matches.every((stock) => stock.type === matches[0]?.type) ? matches[0] : undefined;
+}

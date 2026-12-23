@@ -12,7 +12,7 @@
 
 <Modal title={stretch.name || 'Untitled stretch'} subtitle={stretchDurationLabel(stretch)} {onclose} class="stretch-detail">
 	<div class="detail-visual">
-		<PhotoThumb photoId={stretch.photoId} iconKey={stretch.iconKey} name={stretch.name} size={220} rounded={16} />
+		<PhotoThumb photoId={stretch.photoId} iconKey={stretch.iconKey} name={stretch.name} size={220} rounded={16} animated tempo={stretch.mode === 'reps' ? stretch : undefined} />
 	</div>
 	{#if stretch.load?.trim()}
 		<p class="muted small detail-load">Load: {stretch.load.trim()}</p>

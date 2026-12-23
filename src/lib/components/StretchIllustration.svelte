@@ -1,21 +1,31 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { resolveIconKey } from '$lib/stockStretches';
+	import { illustrationExercise, resolveIconKey } from '$lib/stockStretches';
 	import { renderPose, type Layer } from '$lib/illustrations/figure';
 	import { poses } from '$lib/illustrations/poses';
+	import { animationPlan, mirrorForSide, type IllustrationTempo } from '$lib/illustrations/animation';
+	import type { Segment, Side } from '$lib/types';
 
 	let {
 		iconKey,
 		name,
 		size = 64,
 		rounded = 12,
-		animated = true
+		animated = true,
+		side,
+		tempo,
+		segment,
+		elapsed = 0
 	}: {
 		iconKey?: string;
 		name?: string;
 		size?: number | string;
 		rounded?: number | string;
 		animated?: boolean;
+		side?: Side | null;
+		tempo?: IllustrationTempo;
+		segment?: Segment;
+		elapsed?: number;
 	} = $props();
 
 	// SVG ids are document-global, so prefix them per instance; otherwise every
@@ -25,7 +35,8 @@
 	const rx = $derived(typeof rounded === 'number' && typeof size === 'number' ? (rounded * 100) / size : 0);
 	const ref = (v: string | undefined) => v?.replace('url(#', `url(#${uid}-`);
 
-	let reducedMotion = $state(false);
+	let reducedMotion = $state(typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+	let visible = $state(true);
 	let svgEl: SVGSVGElement | undefined = $state();
 	onMount(() => {
 		const query = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,9 +47,7 @@
 		const io =
 			svgEl && 'IntersectionObserver' in window
 				? new IntersectionObserver(([entry]) => {
-						if (!svgEl) return;
-						if (entry.isIntersecting) svgEl.unpauseAnimations();
-						else svgEl.pauseAnimations();
+						visible = entry.isIntersecting;
 					})
 				: undefined;
 		if (svgEl) io?.observe(svgEl);
@@ -51,25 +60,43 @@
 	const key = $derived(resolveIconKey(iconKey, name));
 	/** Stretches with no matching drawing show the app's logo mark instead of a pose. */
 	const isLogo = $derived(!poses[key] || key === 'stretch');
-	const pose = $derived(renderPose(poses[key] ?? poses.stretch));
-	const moving = $derived(animated && !reducedMotion);
+	const def = $derived(poses[key] ?? poses.stretch);
+	const pose = $derived(renderPose(def));
+	const stock = $derived(illustrationExercise(name, iconKey ?? key));
+	const plan = $derived(animationPlan(def, pose, stock, segment?.reps ? segment : tempo, segment?.seconds));
+	const clocked = $derived(segment?.kind === 'stretch');
+	const moving = $derived(!reducedMotion && (animated || clocked) && plan.order.length > 1);
+	const transform = $derived(mirrorForSide(def, segment?.side ?? side)
+		? `translate(100 0) scale(-1 1) ${pose.transform}`
+		: pose.transform);
 
-	const keyTimes = $derived(pose.order.map((_, i) => (i / (pose.order.length - 1 || 1)).toFixed(3)).join(';'));
-	const keySplines = $derived(
-		pose.order
-			.slice(1)
-			.map(() => '0.45 0 0.55 1')
-			.join(';')
-	);
+	// The player's elapsed clock includes pauses, segment jumps, and testing
+	// speed. Drive SMIL directly so the two phase indicators stay in sync.
+	$effect(() => {
+		if (!svgEl) return;
+		if (clocked || !visible) svgEl.pauseAnimations();
+		else svgEl.unpauseAnimations();
+		if (clocked && moving) svgEl.setCurrentTime(elapsed);
+	});
+
+	// Restart an independent preview whenever its exercise or animation changes.
+	$effect(() => {
+		void key;
+		void plan;
+		void moving;
+		if (svgEl && !clocked) svgEl.setCurrentTime(0);
+	});
+
+	const keySplines = $derived(plan.order.slice(1).map(() => '0.45 0 0.55 1').join(';'));
 
 	/** Animated values for a per-frame attribute, or null when it never changes. */
 	function series<T>(values: T[]): string | null {
 		if (!moving || values.length < 2 || values.every((v) => v === values[0])) return null;
-		return pose.order.map((i) => values[i]).join(';');
+		return plan.order.map((i) => values[i]).join(';');
 	}
 
 	function at<T>(values: T[]): T {
-		return values[moving ? 0 : Math.min(pose.still, values.length - 1)];
+		return values[Math.min(moving ? plan.order[0] : plan.still, values.length - 1)];
 	}
 
 	function pathValues(layer: Extract<Layer, { tag: 'path' }>) {
@@ -83,7 +110,7 @@
 <svg
 	bind:this={svgEl}
 	class="stretch-illustration"
-	class:animated={moving}
+	class:animated={moving && animated && plan.repeat}
 	viewBox="0 0 100 80"
 	style="width: {typeof size === 'number' ? `${size}px` : size}; height: auto; aspect-ratio: 5/4; border-radius: {typeof rounded === 'number' ? `${rounded}px` : rounded}; overflow: hidden;"
 	aria-hidden="true"
@@ -124,7 +151,7 @@
 			<circle cx="276" cy="214" r="26" fill="var(--ill-skin)" stroke="none" />
 		</g>
 	{:else}
-		<g transform={pose.transform}>
+		<g transform={transform}>
 			{#each pose.layers as layer, i (i)}
 				{#if layer.tag === 'rect'}
 					<rect x={layer.x} y={layer.y} width={layer.w} height={layer.h} rx={layer.rx} fill={layer.fill} opacity={layer.opacity} />
@@ -133,8 +160,8 @@
 					{@const cy = series(layer.cy)}
 					<g clip-path={layer.clip ? `url(#${uid}-body)` : undefined}>
 						<circle class={layer.cls} cx={at(layer.cx)} cy={at(layer.cy)} r={layer.r} fill={ref(layer.fill)} opacity={layer.opacity}>
-							{#if cx}<animate attributeName="cx" values={cx} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
-							{#if cy}<animate attributeName="cy" values={cy} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
+							{#if cx}<animate attributeName="cx" values={cx} dur="{plan.duration}s" repeatCount={plan.repeat ? 'indefinite' : 1} fill="freeze" calcMode="spline" keyTimes={plan.keyTimes} {keySplines} />{/if}
+							{#if cy}<animate attributeName="cy" values={cy} dur="{plan.duration}s" repeatCount={plan.repeat ? 'indefinite' : 1} fill="freeze" calcMode="spline" keyTimes={plan.keyTimes} {keySplines} />{/if}
 						</circle>
 					</g>
 				{:else}
@@ -155,7 +182,7 @@
 						opacity={layer.opacity}
 						marker-end={ref(layer.marker)}
 					>
-						{#if d}<animate attributeName="d" values={d} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
+						{#if d}<animate attributeName="d" values={d} dur="{plan.duration}s" repeatCount={plan.repeat ? 'indefinite' : 1} fill="freeze" calcMode="spline" keyTimes={plan.keyTimes} {keySplines} />{/if}
 					</path>
 				{/if}
 			{/each}
