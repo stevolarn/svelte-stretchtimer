@@ -1,5 +1,5 @@
 import type { DetailDef } from './details.ts';
-import type { Layer, Pt } from './figure.ts';
+import { OUTLINE, type Layer, type Pt } from './figure.ts';
 
 const skin = 'var(--ill-skin)';
 const shirt = 'var(--ill-shirt)';
@@ -16,7 +16,7 @@ const stroke = (points: Pt[], color: string, width: number): Path =>
 	path(points.map((p, i) => (i ? 'L' : 'M') + point(p)).join(''), { stroke: color, width });
 
 function outlined(points: Pt[], color: string, width: number): Path[] {
-	return [stroke(points, line, width + 1.4), stroke(points, color, width)];
+	return [stroke(points, line, width + OUTLINE), stroke(points, color, width)];
 }
 
 /**

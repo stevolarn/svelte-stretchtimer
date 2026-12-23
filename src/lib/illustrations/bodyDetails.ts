@@ -1,5 +1,5 @@
 import type { DetailDef } from './details.ts';
-import type { Layer, Pt } from './figure.ts';
+import { OUTLINE, type Layer, type Pt } from './figure.ts';
 
 type Path = Extract<Layer, { tag: 'path' }>;
 
@@ -29,7 +29,12 @@ function stroke(pts: Pt[], color: string, width: number): Path {
 }
 
 function outlined(pts: Pt[], color: string, width: number): Path[] {
-	return [stroke(pts, line, width + 1.3), stroke(pts, color, width)];
+	return [stroke(pts, line, width + OUTLINE), stroke(pts, color, width)];
+}
+
+/** A compact interior highlight, using the same warm target colour as the full figures. */
+function focusRegion(from: Pt, to: Pt, width = 3.8): Path {
+	return path(polyline([from, to]), { stroke: 'var(--ill-target)', width, opacity: 0.48 });
 }
 
 function disk(center: Pt, radius: number, color: string): Path {
@@ -42,7 +47,7 @@ function body(leftShoulder: Pt, rightShoulder: Pt, leftHip: Pt, rightHip: Pt): P
 	const collar = between(leftShoulder, rightShoulder, 0.5);
 	const hem = between(leftHip, rightHip, 0.5);
 	return path(`M${point(leftShoulder)}Q${point(collar)} ${point(rightShoulder)}Q${point(between(rightShoulder, rightHip, 0.5))} ${point(rightHip)}Q${point(hem)} ${point(leftHip)}Q${point(between(leftHip, leftShoulder, 0.5))} ${point(leftShoulder)}Z`,
-		{ fill: shirt, stroke: line, width: 1.1 });
+		{ fill: shirt, stroke: line, width: 1 });
 }
 
 function arm(shoulder: Pt, elbow: Pt, hand: Pt): Path[] {
@@ -102,6 +107,7 @@ function happyBaby(open: boolean): Layer[] {
 		const hand = offset(ankle, side ? 3 : -3, 1);
 		layers.push(...arm(flip([39, 24]), flip([24, 35]), hand));
 		layers.push(...outlined([hip, knee], pants, 10), ...outlined([knee, ankle], pants, 7.2), ...raisedFoot(ankle));
+		layers.push(focusRegion(between(hip, knee, 0.25), between(hip, knee, 0.72), 4.2));
 		// Hands are on top of the soles' outer edges, visibly gripping the foot.
 		layers.push(...outlined([offset(hand, side ? -1.2 : 1.2, -1.4), offset(hand, 0, 2.3)], skin, 3.3));
 	}
@@ -120,7 +126,9 @@ function frog(open: boolean): Layer[] {
 		const flip = (p: Pt) => side ? mirror(p) : p;
 		const knee = flip(open ? [23, 54] : [35, 49]);
 		const ankle = flip(open ? [25, 69] : [36, 67]);
-		layers.push(...leg(flip([44, hipsY]), knee, ankle, flip(open ? [16, 71] : [30, 70])));
+		const hip = flip([44, hipsY]);
+		layers.push(...leg(hip, knee, ankle, flip(open ? [16, 71] : [30, 70])));
+		layers.push(focusRegion(between(hip, knee, 0.2), between(hip, knee, 0.7), 4.2));
 		layers.push(...arm(flip([40, shouldersY]), flip([34, 18]), flip([36, 8])));
 	}
 	layers.push(body([40, shouldersY], [60, shouldersY], [44, hipsY], [56, hipsY]), ...face([50, shouldersY - 10], false));
@@ -139,6 +147,9 @@ function hipSwitch(side: -1 | 0 | 1): Layer[] {
 	const right = side === 0 ? centerLeg.map(mirror) as [Pt, Pt, Pt] : side === -1 ? backLeg : frontLeg.map(mirror) as [Pt, Pt, Pt];
 	// Each frame uses the same limb topology for smooth interpolation.
 	layers.push(...leg(leftHip, ...left), ...leg(rightHip, ...right));
+	for (const [hip, knee] of [[leftHip, left[0]], [rightHip, right[0]]] as [Pt, Pt][]) {
+		layers.push(focusRegion(between(hip, knee, 0.2), between(hip, knee, 0.6)));
+	}
 	layers.push(body([39, 25], [61, 25], leftHip, rightHip), ...face([50, 15]));
 	layers.push(...arm([39, 26], [33, 35], [38, 38]), ...arm([61, 26], [67, 35], [62, 38]));
 	return layers;
@@ -153,6 +164,7 @@ function threadNeedle(threaded: boolean): Layer[] {
 	layers.push(...arm(rightShoulder, threaded ? [39, 32] : [64, 16], threaded ? [22, 29] : [64, 7]));
 	layers.push(body(leftShoulder, rightShoulder, [44, 49], [56, 49]), ...arm(leftShoulder, [36, 16], [36, 7]));
 	layers.push(...face(threaded ? [55, 23] : [50, 13], false));
+	layers.push(focusRegion(offset(leftShoulder, 4, 5), offset(rightShoulder, -4, 5), 4.6));
 	layers.push(motion([47, 33], [26, 30]));
 	return layers;
 }
@@ -169,6 +181,9 @@ function bentKneeBand(open: boolean): Layer[] {
 	const ankle: Pt = [44, 70];
 	const leftHip: Pt = [43, 43], rightHip: Pt = [57, 43];
 	layers.push(...leg(leftHip, knee, ankle, [44, 73]), ...leg(rightHip, mirror(knee), mirror(ankle), [56, 73]));
+	for (const [hip, bentKnee] of [[leftHip, knee], [rightHip, mirror(knee)]] as [Pt, Pt][]) {
+		layers.push(focusRegion(between(hip, bentKnee, 0.18), between(hip, bentKnee, 0.56), 4));
+	}
 	const contact = between(leftHip, knee, 0.78);
 	layers.push(loopBand(contact, mirror(contact), 4));
 	layers.push(body([38, 22], [62, 22], leftHip, rightHip), ...face([50, 12]));
@@ -189,6 +204,7 @@ function straightLegBand(open: boolean): Layer[] {
 	for (const [hip, ankle] of [[leftHip, leftAnkle], [rightHip, rightAnkle]] as [Pt, Pt][]) {
 		const knee = between(hip, ankle, 0.52);
 		layers.push(...leg(hip, knee, ankle, offset(ankle, 0, -3)));
+		layers.push(focusRegion(between(hip, knee, 0.15), between(hip, knee, 0.55), 4));
 	}
 	layers.push(loopBand(leftAnkle, rightAnkle, 3.5));
 	return layers;
@@ -202,6 +218,8 @@ function bandPlank(tensioned: boolean): Layer[] {
 	const farHand: Pt = [29, tensioned ? 53 : 55], nearHand: Pt = [43, tensioned ? 66 : 63];
 	layers.push(...leg(farHip, [72, 41], [86, 44], [88, 48]), ...arm(farShoulder, between(farShoulder, farHand, 0.52), farHand));
 	layers.push(body(farShoulder, nearShoulder, farHip, nearHip));
+	const trunkStart = between(farShoulder, nearShoulder, 0.5), trunkEnd = between(farHip, nearHip, 0.5);
+	layers.push(focusRegion(between(trunkStart, trunkEnd, 0.4), between(trunkStart, trunkEnd, 0.78), 4.5));
 	layers.push(...leg(nearHip, [82, 48], [94, 51], [95, 55]));
 	layers.push(...face([22, 30], false, [35, 35]));
 	layers.push(...arm(nearShoulder, between(nearShoulder, nearHand, 0.52), nearHand));
@@ -218,8 +236,10 @@ function bandBridge(raised: boolean): Layer[] {
 	const farKnee: Pt = [66, 28], nearKnee: Pt = [77, 35];
 	layers.push(...arm(farShoulder, [40, 53], [55, 54]));
 	layers.push(...leg(farHip, farKnee, [78, 50], [83, 51]));
+	layers.push(focusRegion(between(farHip, farKnee, 0.12), between(farHip, farKnee, 0.48), 4.4));
 	layers.push(body(farShoulder, nearShoulder, farHip, nearHip), ...face([19, 62], true, [31, 56]));
 	layers.push(...leg(nearHip, nearKnee, [89, 58], [94, 59]));
+	layers.push(focusRegion(between(nearHip, nearKnee, 0.12), between(nearHip, nearKnee, 0.48), 4.4));
 	layers.push(...arm(nearShoulder, [52, 66], [66, 66]));
 	const farContact = between(farHip, farKnee, 0.78);
 	const nearContact = between(nearHip, nearKnee, 0.78);
@@ -241,7 +261,8 @@ function proneRetraction(retracted: boolean): Layer[] {
 		const upper = flip(retracted ? [43, 29] : [40, 27]);
 		const lower = flip(retracted ? [47, 39] : [44, 37]);
 		const middle = flip(retracted ? [46, 32] : [43, 30]);
-		layers.push(path(`M${point(upper)}Q${point(middle)} ${point(lower)}`, { stroke: line, width: 1, opacity: 0.7 }));
+		layers.push(focusRegion(upper, lower, 4));
+		layers.push(path(`M${point(upper)}Q${point(middle)} ${point(lower)}`, { stroke: line, width: 0.75, opacity: 0.65 }));
 		layers.push(motion(flip([36, 32]), flip([44, 36])));
 	}
 	return layers;
@@ -260,6 +281,7 @@ function chestOpener(open: boolean): Layer[] {
 		layers.push(stroke([offset(hand, -0.7, 0), offset(hand, 0.7, 0)], line, 0.45));
 	}
 	layers.push(body([38, 26], [62, 26], [44, 49], [56, 49]), ...face([50, 15], true, [50, 26]));
+	layers.push(focusRegion([42, 30], [48, 32], 4.4), focusRegion([52, 32], [58, 30], 4.4));
 	return layers;
 }
 
@@ -275,6 +297,7 @@ function sideRotation(raised: boolean): Layer[] {
 	layers.push(body(shoulder, [28, 50], [60, 45], [57, 51]), ...face([19, 43], true, [30, 45]));
 	layers.push({ tag: 'rect', x: 43, y: 49, w: 11, h: 4, rx: 1, fill: sole });
 	layers.push(...arm(shoulder, elbow, hand));
+	layers.push(focusRegion(between(shoulder, elbow, 0.12), between(shoulder, elbow, 0.4), 3.7));
 	const vx = hand[0] - elbow[0], vy = hand[1] - elbow[1];
 	const length = Math.hypot(vx, vy);
 	const weightA = offset(hand, -vy / length * 4.5, vx / length * 4.5);
@@ -296,6 +319,7 @@ function serratusWallPress(tensioned: boolean): Layer[] {
 	layers.push(...leg([45, 49], [44, 60], [43, 71], [41, 74]), ...leg([55, 49], [56, 60], [57, 71], [59, 74]));
 	layers.push(...arm(leftShoulder, leftElbow, leftWrist), ...arm(rightShoulder, mirror(leftElbow), mirror(leftWrist)));
 	layers.push(body(leftShoulder, rightShoulder, [44, 49], [56, 49]), ...face([50, 20], false, [50, 30]));
+	layers.push(focusRegion([43, 33], [47, 41], 3.5), focusRegion([57, 33], [53, 41], 3.5));
 	layers.push(loopBand(leftWrist, mirror(leftWrist), 2.5));
 	layers.push(motion([leftElbow[0] - 3, 22], [leftElbow[0] - 10, 22]), motion([100 - leftElbow[0] + 3, 22], [100 - leftElbow[0] + 10, 22]));
 	return layers;
@@ -315,6 +339,7 @@ function chestPress(pressed: boolean): Layer[] {
 	layers.push(...bandStroke(nearBandExit, farBandExit));
 	layers.push(...bandStroke(farBandExit, farHand), ...arm(farShoulder, farElbow, farHand));
 	layers.push(body(farShoulder, nearShoulder, [54, 47], [42, 50]), ...face([46, 16], true, [49, 28]));
+	layers.push(focusRegion([45, 34], [54, 31], 4.2));
 	layers.push(...bandStroke(nearBandExit, nearHand), ...arm(nearShoulder, nearElbow, nearHand));
 	// A small section of each end is visible at the wrist; the grip itself covers the middle.
 	layers.push(stroke([offset(farHand, -1, 0), offset(farHand, 3, 0.5)], band, 2.3));
@@ -339,6 +364,7 @@ function ankleCircle(position: number, backwards: boolean): Layer[] {
 	const toeLower = front(toe, 4.6);
 	const layers: Layer[] = [
 		...outlined([[23, 7], [38, 33], ankle], pants, 13),
+		focusRegion([32, 23], [39, 36], 4.8),
 		disk(ankle, 5.2, skin),
 		path(`M${point(heel)}Q${point(front(between(ankle, toe, 0.3), -6.1))} ${point(upper)}Q${point(toeUpper)} ${point(toe)}Q${point(toeLower)} ${point(lower)}L${point(heelBottom)}Q${point(offset(ankle, -5, 1))} ${point(heel)}Z`, { fill: shoe, stroke: line, width: 1.3 }),
 		path(`M${point(heelBottom)}L${point(lower)}Q${point(toeLower)} ${point(toe)}`, { stroke: sole, width: 2 }),
@@ -368,6 +394,7 @@ function reclinedTwist(turned: boolean): Layer[] {
 	const rightAnkle: Pt = turned ? [23, 67] : [54, 72];
 	layers.push(...arm([39, 23], [24, 23], [10, 23]), ...arm([61, 23], [76, 23], [90, 23]));
 	layers.push(body([39, 23], [61, 23], leftHip, rightHip), ...face([50, 13]));
+	layers.push(focusRegion([44, 32], [46, 40], 4), focusRegion([56, 32], [54, 40], 4));
 	layers.push(...leg(rightHip, rightKnee, rightAnkle, offset(rightAnkle, -3, 3)));
 	layers.push(...leg(leftHip, leftKnee, leftAnkle, offset(leftAnkle, -3, 3)));
 	layers.push(motion([43, 62], [30, 57]));
@@ -385,6 +412,7 @@ function reclinedFigureFour(pulled: boolean): Layer[] {
 	layers.push(body([39, 23], [61, 23], leftHip, rightHip), ...face([50, 13]));
 	layers.push(...leg(rightHip, supportKnee, supportAnkle, offset(supportAnkle, 5, 1)));
 	layers.push(...leg(leftHip, crossedKnee, crossedAnkle, offset(crossedAnkle, 5, 0)));
+	layers.push(focusRegion(between(leftHip, crossedKnee, 0.1), between(leftHip, crossedKnee, 0.58), 4.2));
 	const grip = between(rightHip, supportKnee, 0.7);
 	layers.push(...arm([39, 23], [35, 38], offset(grip, -5, -1)));
 	layers.push(...arm([61, 23], [69, 38], offset(grip, 5, -1)));
@@ -400,7 +428,8 @@ function neckRotation(turned: boolean): Layer[] {
 	const earRadius = turned ? 0.9 : 3.1;
 	return [
 		path('M18 72Q18 56 34 53L42 50L58 50L66 53Q82 56 82 72Z', { fill: shirt, stroke: line, width: 1.25 }),
-		path('M43 40L43 53Q50 59 57 53L57 40Z', { fill: skin, stroke: line, width: 1.15 }),
+		path('M43 40L43 53Q50 59 57 53L57 40Z', { fill: skin, stroke: line, width: 1.1 }),
+		focusRegion([46, 44], [49, 52], 3.8),
 		disk([34, 34], 3.4, skin),
 		disk([turned ? 62.5 : 66, 34], earRadius, skin),
 		path(`M50 13Q66 13 66 30L${rightEdge} 35Q66 38 63 40Q61 49 50 49Q37 49 34 35Q31 13 50 13Z`,

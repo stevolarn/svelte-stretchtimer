@@ -1380,7 +1380,7 @@ export const poses: Record<string, PoseDef> = {
 		],
 		dur: 2.6,
 		still: 1,
-		props: [{ type: 'band', from: 'hand', to: 'farHand', w: 2, foreground: true }],
+		props: [{ type: 'band', from: 'hand', to: 'farHand', w: 2.8, foreground: true }],
 		glow: [['shoulder', 'farShoulder']]
 	},
 	'band-external-rotation': {

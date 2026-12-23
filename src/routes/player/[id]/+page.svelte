@@ -1159,10 +1159,11 @@
 	.stage {
 		flex: 1;
 		min-height: 0;
+		overflow-y: auto;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		justify-content: center;
+		justify-content: safe center;
 		gap: 0.6rem;
 		text-align: center;
 		padding: 0.5rem 0;
@@ -1221,7 +1222,7 @@
 		width: min(100%, 320px, 38dvh * 1.25);
 		aspect-ratio: 5 / 4;
 		flex-shrink: 1;
-		min-height: 0;
+		min-height: min(112px, 20dvh);
 		padding: 0;
 		border: none;
 		background: var(--surface-2);
@@ -1229,6 +1230,7 @@
 		overflow: hidden;
 		cursor: pointer;
 		display: grid;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		place-items: center;
 		box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
 		transition: transform 0.12s;
@@ -1236,11 +1238,20 @@
 	button.stage-visual:active {
 		transform: scale(0.98);
 	}
+	/* The flex layout may allocate less than the preferred 5:4 height.
+	   Give the SVG the actual slot size so its viewBox meets the viewport. */
+	.stage-visual > :global(.stretch-illustration) {
+		height: 100% !important;
+		min-width: 0;
+		min-height: 0;
+	}
 	.stage-visual img {
 		width: 100%;
 		height: 100%;
 		/* Show the whole uploaded photo; letterbox rather than crop. */
 		object-fit: contain;
+		min-width: 0;
+		min-height: 0;
 		background: var(--surface-2, rgba(127, 127, 127, 0.12));
 	}
 	.stage-visual.is-preview {
@@ -1457,7 +1468,20 @@
 			right: -2.6rem;
 		}
 	}
-	@media (max-height: 640px) {
+	@media (max-height: 760px) {
+		.stage {
+			gap: 0.4rem;
+			padding: 0.35rem 0;
+		}
+		.stage-badges {
+			min-height: 0;
+		}
+		.stage-badges:empty {
+			display: none;
+		}
+		.stage-title {
+			min-height: 1.2em;
+		}
 		.stage-cue {
 			-webkit-line-clamp: 2;
 			line-clamp: 2;
@@ -1466,8 +1490,21 @@
 			min-height: 3.4rem;
 		}
 		.stage :global(.ring-wrap) {
+			transform: scale(0.84);
+			margin: -0.9rem 0;
+		}
+		.pl-bottom {
+			gap: 0.4rem;
+		}
+	}
+	@media (max-height: 640px) {
+		.stage :global(.ring-wrap) {
 			transform: scale(0.75);
 			margin: -1.4rem 0;
+		}
+		.ctrl-main {
+			width: 4.2rem;
+			height: 4.2rem;
 		}
 	}
 

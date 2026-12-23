@@ -34,8 +34,6 @@
 	// SVG ids are document-global, so prefix them per instance; otherwise every
 	// illustration on the page resolves to the first one's (possibly hidden) defs.
 	const uid = $props.id();
-	/** Corner radius in viewBox units (100 wide); string sizes rely on the CSS clip instead. */
-	const rx = $derived(typeof rounded === 'number' && typeof size === 'number' ? (rounded * 100) / size : 0);
 	const ref = (v: string | undefined) => v?.replace('url(#', `url(#${uid}-`);
 
 	let reducedMotion = $state(typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -115,20 +113,15 @@
 <svg
 	bind:this={svgEl}
 	class="stretch-illustration"
-	class:animated={moving && animated && plan.repeat}
 	viewBox="0 0 100 80"
 	style="width: {typeof size === 'number' ? `${size}px` : size}; height: auto; aspect-ratio: 5/4; border-radius: {typeof rounded === 'number' ? `${rounded}px` : rounded}; overflow: hidden;"
 	aria-hidden="true"
 >
 	<defs>
-		<linearGradient id="{uid}-ill-bg" x1="0" y1="0" x2="1" y2="1">
-			<stop offset="0%" stop-color="var(--ill-bg-a)" />
-			<stop offset="100%" stop-color="var(--ill-bg-b)" />
-		</linearGradient>
 		<radialGradient id="{uid}-ill-glow">
-			<stop offset="0%" stop-color="var(--ill-target)" stop-opacity="0.85" />
-			<stop offset="60%" stop-color="var(--ill-target)" stop-opacity="0.42" />
-			<stop offset="100%" stop-color="var(--ill-target)" stop-opacity="0" />
+			<stop offset="0%" stop-color="var(--ill-target)" stop-opacity="0.72" />
+			<stop offset="70%" stop-color="var(--ill-target)" stop-opacity="0.55" />
+			<stop offset="100%" stop-color="var(--ill-target)" stop-opacity="0.18" />
 		</radialGradient>
 		<clipPath id="{uid}-body">
 			{#each silhouettes as i (i)}<use href="#{uid}-s{i}" />{/each}
@@ -141,7 +134,6 @@
 		</marker>
 	</defs>
 
-	<rect width="100" height="80" {rx} fill="url(#{uid}-ill-bg)" />
 
 	{#if isLogo}
 		<!-- App logo mark (stopwatch with a reaching figure), drawn in the icon's 512-unit space. -->
@@ -172,10 +164,13 @@
 				{:else}
 					{@const d = pathValues(layer)}
 					{#if layer.marker}
-						<path d={at(layer.d)} class={layer.cls} fill="none" stroke="var(--ill-arrow-outline)" stroke-width={(layer.width ?? 1) + 1.2} stroke-linecap="round" stroke-linejoin="round" stroke-dasharray={layer.dash} />
+						<path d={at(layer.d)} fill="none" stroke="var(--ill-arrow-outline)" stroke-width={(layer.width ?? 1) + 1.2} stroke-linecap="round" stroke-linejoin="round" stroke-dasharray={layer.dash}>
+							{#if d}<animate attributeName="d" values={d} dur="{plan.duration}s" repeatCount={plan.repeat ? 'indefinite' : 1} fill="freeze" calcMode="spline" keyTimes={plan.keyTimes} {keySplines} />{/if}
+						</path>
 					{/if}
 					<path
 						id={layer.silhouette ? `${uid}-s${i}` : undefined}
+						clip-path={layer.clip ? `url(#${uid}-body)` : undefined}
 						class={layer.cls}
 						d={at(layer.d)}
 						fill={ref(layer.fill) ?? 'none'}
@@ -200,80 +195,60 @@
 		display: inline-block;
 		vertical-align: middle;
 		flex-shrink: 0;
-		--ill-bg-a: #eef5fd;
-		--ill-bg-b: #cfe3f8;
-		--ill-shirt: #2f6fe0;
-		--ill-shirt-far: #1d4fae;
-		--ill-body: #2b3a55;
-		--ill-body-far: #18233a;
-		--ill-skin: #f4bf98;
-		--ill-hair: #3b2a20;
-		--ill-shoe: #0f172a;
-		--ill-accent: #174db2;
-		--ill-arrow-outline: #f7faff;
-		--ill-mat: #8db8ea;
-		--ill-wall: rgba(48, 65, 93, 0.16);
-		--ill-band: #e2487a;
-		--ill-weight: #475569;
+		background: linear-gradient(135deg, var(--ill-bg-a), var(--ill-bg-b));
+		--ill-bg-a: #f5f8f8;
+		--ill-bg-b: #e5edef;
+		--ill-shirt: #648ca0;
+		--ill-shirt-far: #4b7086;
+		--ill-body: #48576a;
+		--ill-body-far: #354659;
+		--ill-skin: #e9b795;
+		--ill-skin-far: #ce987a;
+		--ill-hair: #49372d;
+		--ill-shoe: #28343d;
+		--ill-line: #344452;
+		--ill-sole: #f2f4f2;
+		--ill-accent: #205c82;
 		--ill-gold: #a45108;
-		--ill-shadow: rgba(15, 23, 42, 0.12);
-		--ill-skin-far: #dda27f;
-		--ill-line: #1b2740;
-		--ill-sole: #f1f5f9;
-		--ill-prop: #9fb3cc;
-		--ill-mat-edge: #6f9bd3;
-		--ill-target: #ff5b3a;
+		--ill-arrow-outline: #fafcfc;
+		--ill-mat: #9fbebf;
+		--ill-mat-edge: #789b9d;
+		--ill-wall: rgba(52, 74, 82, 0.14);
+		--ill-prop: #899da3;
+		--ill-band: #b64f70;
+		--ill-weight: #596575;
+		--ill-strap: #ad8963;
+		--ill-bar: #488573;
+		--ill-ball: #d99a39;
+		--ill-shadow: rgba(35, 52, 58, 0.10);
+		--ill-target: #e7794c;
 	}
 	:global(html.dark) .stretch-illustration {
-		--ill-bg-a: #1e293b;
-		--ill-bg-b: #334155;
-		--ill-shirt: #60a5fa;
-		--ill-shirt-far: #3b7bd6;
-		--ill-body: #e2e8f0;
-		--ill-body-far: #a3b1c6;
-		--ill-skin: #fed7aa;
-		--ill-hair: #9a6b4b;
-		--ill-shoe: #0b1220;
-		--ill-accent: #93c5fd;
-		--ill-arrow-outline: #172033;
-		--ill-mat: #4a6a95;
-		--ill-wall: rgba(226, 232, 240, 0.12);
-		--ill-band: #fb7aa4;
-		--ill-weight: #cbd5e1;
-		--ill-gold: #fde047;
-		--ill-shadow: rgba(0, 0, 0, 0.28);
-		--ill-skin-far: #e6b58c;
-		--ill-line: #0b1220;
-		--ill-sole: #e2e8f0;
-		--ill-prop: #64748b;
-		--ill-mat-edge: #3a5880;
-		--ill-target: #ff7a59;
-	}
-
-	.animated .anim-dash-flow {
-		animation: dashFlow 2s linear infinite;
-	}
-	@keyframes dashFlow {
-		to {
-			stroke-dashoffset: -20;
-		}
-	}
-
-	.animated .glow-pulse {
-		animation: glowPulse 2.4s ease-in-out infinite alternate;
-	}
-	@keyframes glowPulse {
-		from {
-			opacity: 0.45;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.stretch-illustration * {
-			animation: none !important;
-		}
+		--ill-bg-a: #25323a;
+		--ill-bg-b: #35464d;
+		--ill-shirt: #8bb4bc;
+		--ill-shirt-far: #68949f;
+		--ill-body: #aab9ca;
+		--ill-body-far: #899caf;
+		--ill-skin: #f0c3a3;
+		--ill-skin-far: #d6a587;
+		--ill-hair: #a58066;
+		--ill-shoe: #18232b;
+		--ill-line: #19242c;
+		--ill-sole: #e2e8e9;
+		--ill-accent: #a3d8e9;
+		--ill-gold: #ffd166;
+		--ill-arrow-outline: #19242c;
+		--ill-mat: #567b7d;
+		--ill-mat-edge: #3c6064;
+		--ill-wall: rgba(190, 214, 217, 0.13);
+		--ill-prop: #748d94;
+		--ill-band: #e68ca9;
+		--ill-weight: #b9c7cf;
+		--ill-strap: #d0ad82;
+		--ill-bar: #8ac5ad;
+		--ill-ball: #e8b65e;
+		--ill-shadow: rgba(0, 0, 0, 0.24);
+		--ill-target: #ff8d65;
 	}
 </style>

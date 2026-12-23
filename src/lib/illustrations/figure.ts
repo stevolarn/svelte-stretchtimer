@@ -151,6 +151,8 @@ export type Layer =
 			marker?: string;
 			/** part of the body silhouette (used to clip muscle highlights) */
 			silhouette?: boolean;
+			/** Clip a highlight to the painted body. */
+			clip?: boolean;
 	  }
 	| {
 			tag: 'circle';
@@ -177,9 +179,15 @@ export interface Rendered {
 
 export const FLOOR = 70;
 const L = { torso: 19, head: 7, arm: 11, forearm: 10, thigh: 14, shin: 13, foot: 3.6 };
-const R = { head: 5.4, hand: 2.3, trunk: 4.3, limb: 2.6 };
-/** outline half-width (drawn as an underlay, so only the outer half shows) */
-const LINE = 0.75;
+const R = { head: 5.1, hand: 2.3, trunk: 4.3, limb: 2.6 };
+/** Outline underlay width, shared by full-body and detailed drawings. */
+export const OUTLINE = 1.2;
+export const ARROW_WIDTH = 1.65;
+
+const HIGHLIGHT_RADIUS: Record<JointName, number> = {
+	head: 3.8, neck: 3.6, shoulder: 4.4, farShoulder: 4.4, pelvis: 5.4,
+	elbow: 3, farElbow: 3, hand: 3.2, farHand: 3.2, knee: 3.5, farKnee: 3.5, foot: 3.2, farFoot: 3.2
+};
 
 const C = {
 	shirt: 'var(--ill-shirt)',
@@ -633,6 +641,11 @@ function buildFigure(s: Skeleton, a: Angles, view: FigureView, facing: 1 | -1, d
 		];
 	}
 
+	// Slightly smaller head proportions give the full figure a more natural adult silhouette.
+	for (const name of ['head', 'hair', 'ears', 'faceDetail']) {
+		parts[name] = mapShape(parts[name], (p) => add(hc, sub(p, hc), 0.93));
+	}
+
 	let minX = Infinity;
 	let maxX = -Infinity;
 	let maxY = -Infinity;
@@ -780,7 +793,7 @@ export function renderPose(def: PoseDef): Rendered {
 	/** One outlined depth group: outline underlay of every shape, then the fills. */
 	const group = (items: Array<[string, string] | [string, string, 'nooutline']>) => {
 		const outlined = items.filter((it) => it[2] !== 'nooutline').map((it) => it[0]);
-		layers.push({ tag: 'path', d: D(...outlined), fill: C.line, stroke: C.line, width: LINE * 2, silhouette: true });
+		layers.push({ tag: 'path', d: D(...outlined), fill: C.line, stroke: C.line, width: OUTLINE, silhouette: true });
 		for (const [name, fill] of items) layers.push({ tag: 'path', d: D(name), fill });
 	};
 
@@ -797,7 +810,7 @@ export function renderPose(def: PoseDef): Rendered {
 			return bandPath(bandContact(s, i, prop.from, prop.aboveKnees), end, prop.w ?? 2.4);
 		}),
 		stroke: C.band,
-		width: 1.8,
+		width: prop.foreground ? 1.4 : 1.8,
 		fill: 'none'
 	});
 
@@ -912,10 +925,22 @@ export function renderPose(def: PoseDef): Rendered {
 		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0] + 1.4)), cy: pts.map((p) => n2(p[1] - 0.4)), r: 2.6, fill: C.ball });
 	}
 
-	// Target muscles: a warm glow painted onto the body itself
-	for (const g of def.glow ?? []) {
-		const pts = Array.isArray(g) ? sk.map((s) => mid(s.joints[g[0]], s.joints[g[1]])) : J(g);
-		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0])), cy: pts.map((p) => n2(p[1])), r: 7.5, fill: 'url(#ill-glow)', cls: 'glow-pulse', clip: true });
+	// Compact joint regions and elongated muscle regions follow the anatomy
+	// through each keyframe. Clip them to the painted body.
+	for (const target of def.glow ?? []) {
+		const style = { fill: 'url(#ill-glow)', cls: 'muscle-highlight', clip: true };
+		if (Array.isArray(target)) {
+			const d = P((s) => {
+				const start = s.joints[target[0]];
+				const end = s.joints[target[1]];
+				const radius = Math.min(4.7, Math.max(2.2, Math.hypot(...sub(end, start)) * 0.24));
+				return shapeToD(taper(lerp(start, end, 0.2), radius, lerp(start, end, 0.8), radius * 0.85));
+			});
+			layers.push({ tag: 'path', d, ...style });
+		} else {
+			const points = J(target);
+			layers.push({ tag: 'circle', cx: points.map((p) => n2(p[0])), cy: points.map((p) => n2(p[1])), r: HIGHLIGHT_RADIUS[target], ...style });
+		}
 	}
 
 	// A band held across outstretched wrists must remain visible over the arms.
@@ -927,9 +952,8 @@ export function renderPose(def: PoseDef): Rendered {
 			tag: 'path',
 			d: [relPath(a.d, p)],
 			stroke: a.gold ? C.gold : C.accent,
-			width: 1.8,
-			dash: '3 2.4',
-			cls: 'anim-dash-flow',
+			width: ARROW_WIDTH,
+			cls: 'motion-indicator',
 			marker: a.gold ? 'url(#motion-gold-arrow)' : 'url(#motion-arrow)'
 		});
 	}
@@ -1030,7 +1054,7 @@ function layerBounds(layers: Layer[]) {
 			include([layer.x + layer.w, layer.y + layer.h]);
 		} else if (layer.tag === 'circle') {
 			if (!layer.clip) layer.cx.forEach((x, i) => include([x, layer.cy[i]], layer.r));
-		} else {
+		} else if (!layer.clip) {
 			// Allow for the arrow marker and its contrasting edge at either end.
 			const radius = layer.marker ? 5 : (layer.width ?? 0) / 2;
 			for (const frame of layer.d) {
