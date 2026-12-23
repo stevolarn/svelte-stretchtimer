@@ -140,6 +140,8 @@ export type Layer =
 
 export interface Rendered {
 	layers: Layer[];
+	/** A single camera shared by every keyframe. */
+	transform: string;
 	/** SMIL values helper: indices into the frame arrays, in play order */
 	order: number[];
 	dur: number;
@@ -658,18 +660,9 @@ export function renderPose(def: PoseDef): Rendered {
 			layers.push({ tag: 'path', d: [seat], stroke: C.prop, width: 2.6 });
 		}
 	}
-	if (def.mat) {
-		layers.push({ tag: 'rect', x: 7, y: FLOOR - 1.4, w: 86, h: 3.6, rx: 1.8, fill: C.matEdge, opacity: 0.9 });
-		layers.push({ tag: 'rect', x: 7, y: FLOOR - 1.4, w: 86, h: 2.4, rx: 1.2, fill: C.mat });
-	} else layers.push({ tag: 'path', d: [`M6 ${FLOOR + 0.6}H94`], stroke: C.mat, width: 1.2, opacity: 0.7 });
-
+	const sceneryEnd = layers.length;
 	const shadowRx = n2(Math.max(8, (restBounds.maxX - restBounds.minX) / 2 + 2));
 	const scx = (restBounds.minX + restBounds.maxX) / 2;
-	layers.push({
-		tag: 'path',
-		d: [`M${n2(scx - shadowRx)} ${FLOOR}a${shadowRx} 2 0 1 0 ${n2(shadowRx * 2)} 0a${shadowRx} 2 0 1 0 ${n2(-shadowRx * 2)} 0`],
-		fill: 'var(--ill-shadow)'
-	});
 
 	/** One outlined depth group: outline underlay of every shape, then the fills. */
 	const group = (items: Array<[string, string] | [string, string, 'nooutline']>) => {
@@ -802,19 +795,120 @@ export function renderPose(def: PoseDef): Rendered {
 			tag: 'path',
 			d: [relPath(a.d, p)],
 			stroke: a.gold ? C.gold : C.accent,
-			width: 1.5,
+			width: 1.8,
 			dash: '3 2.4',
 			cls: 'anim-dash-flow',
 			marker: a.gold ? 'url(#motion-gold-arrow)' : 'url(#motion-arrow)'
 		});
 	}
 
+	// Fit the full motion envelope once, including equipment and arrowheads.
+	// Clipped muscle highlights cannot extend the visible envelope.
+	const bounds = layerBounds(layers);
+	const left = Math.min(bounds.minX - 2, scx - shadowRx);
+	const right = Math.max(bounds.maxX + 2, scx + shadowRx);
+	const width = right - left;
+	const ground: Layer[] = def.mat
+		? [
+			{ tag: 'rect', x: left, y: FLOOR - 1.4, w: width, h: 3.6, rx: 1.8, fill: C.matEdge, opacity: 0.9 },
+			{ tag: 'rect', x: left, y: FLOOR - 1.4, w: width, h: 2.4, rx: 1.2, fill: C.mat }
+		]
+		: [{ tag: 'path', d: [`M${n2(left)} ${FLOOR + 0.6}H${n2(right)}`], stroke: C.mat, width: 1.2, opacity: 0.7 }];
+	ground.push({
+		tag: 'path',
+		d: [`M${n2(scx - shadowRx)} ${FLOOR}a${shadowRx} 2 0 1 0 ${n2(shadowRx * 2)} 0a${shadowRx} 2 0 1 0 ${n2(-shadowRx * 2)} 0`],
+		fill: 'var(--ill-shadow)'
+	});
+	layers.splice(sceneryEnd, 0, ...ground);
+	const groundBounds = layerBounds(ground);
+	const framed = {
+		minX: Math.min(bounds.minX, groundBounds.minX),
+		minY: Math.min(bounds.minY, groundBounds.minY),
+		maxX: Math.max(bounds.maxX, groundBounds.maxX),
+		maxY: Math.max(bounds.maxY, groundBounds.maxY)
+	};
+	const padding = 4;
+	const scale = Math.min(1.65, (100 - padding * 2) / (framed.maxX - framed.minX), (80 - padding * 2) / (framed.maxY - framed.minY));
+	const cx = (framed.minX + framed.maxX) / 2;
+	const cy = (framed.minY + framed.maxY) / 2;
+	const transform = `translate(50 40) scale(${scale}) translate(${-cx} ${-cy})`;
+
 	const n = sk.length;
 	const order = def.loop ? [...Array(n).keys(), 0] : n > 1 ? [...Array(n).keys(), ...[...Array(n - 1).keys()].reverse()] : [0];
-	return { layers, order, dur: def.dur ?? 3.2, still: def.still ?? 0 };
+	return { layers, transform, order, dur: def.dur ?? 3.2, still: def.still ?? 0 };
 }
 
 /** Translate a path whose first command is a relative-style `M x y` to an absolute joint position. */
 function relPath(d: string, p: Pt): string {
 	return d.replace(/^M\s*(-?[\d.]+)[\s,]+(-?[\d.]+)/, (_, x, y) => `M${n2(p[0] + Number(x))} ${n2(p[1] + Number(y))}`);
+}
+
+/**
+ * Conservative extents for the path commands emitted by the engine. Bézier
+ * control points bound the whole curve, including interpolated keyframes.
+ * All arcs emitted here have axis-aligned ellipses.
+ */
+function pathPoints(d: string): Pt[] {
+	const points: Pt[] = [];
+	let current: Pt = [0, 0];
+	let start: Pt = current;
+	for (const match of d.matchAll(/([MLCQHVAZmlcqhvaz])([^A-Za-z]*)/g)) {
+		const [, command, args] = match;
+		const values = (args.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+		const origin: Pt = command === command.toLowerCase() ? current : [0, 0];
+		const type = command.toUpperCase();
+		if (type === 'Z') {
+			current = start;
+		} else if (type === 'H') {
+			current = [origin[0] + values[0], current[1]];
+		} else if (type === 'V') {
+			current = [current[0], origin[1] + values[0]];
+		} else if (type === 'A') {
+			const [rx0, ry0, , large, sweep, x, y] = values;
+			const end = add(origin, [x, y]);
+			// SVG enlarges radii when necessary to span the endpoints.
+			const half = sub(mid(current, end), end);
+			const factor = Math.max(1, Math.hypot(half[0] / rx0, half[1] / ry0));
+			const rx = rx0 * factor;
+			const ry = ry0 * factor;
+			const distance = (half[0] / rx) ** 2 + (half[1] / ry) ** 2;
+			const offset = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, (1 - distance) / distance));
+			const center = add(mid(current, end), [offset * rx * half[1] / ry, -offset * ry * half[0] / rx]);
+			points.push(add(center, [-rx, -ry]), add(center, [rx, ry]));
+			current = end;
+		} else {
+			for (let i = 0; i < values.length; i += 2) {
+				current = add(origin, [values[i], values[i + 1]]);
+				points.push(current);
+			}
+			if (type === 'M') start = current;
+		}
+		points.push(current);
+	}
+	return points;
+}
+
+function layerBounds(layers: Layer[]) {
+	const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+	function include([x, y]: Pt, radius = 0) {
+		bounds.minX = Math.min(bounds.minX, x - radius);
+		bounds.minY = Math.min(bounds.minY, y - radius);
+		bounds.maxX = Math.max(bounds.maxX, x + radius);
+		bounds.maxY = Math.max(bounds.maxY, y + radius);
+	}
+	for (const layer of layers) {
+		if (layer.tag === 'rect') {
+			include([layer.x, layer.y]);
+			include([layer.x + layer.w, layer.y + layer.h]);
+		} else if (layer.tag === 'circle') {
+			if (!layer.clip) layer.cx.forEach((x, i) => include([x, layer.cy[i]], layer.r));
+		} else {
+			// Allow for the arrow marker and its contrasting edge at either end.
+			const radius = layer.marker ? 5 : (layer.width ?? 0) / 2;
+			for (const frame of layer.d) {
+				for (const point of pathPoints(frame)) include(point, radius);
+			}
+		}
+	}
+	return bounds;
 }

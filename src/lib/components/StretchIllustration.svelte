@@ -101,11 +101,11 @@
 		<clipPath id="{uid}-body">
 			{#each silhouettes as i (i)}<use href="#{uid}-s{i}" />{/each}
 		</clipPath>
-		<marker id="{uid}-motion-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-			<path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--ill-accent)" />
+		<marker id="{uid}-motion-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" overflow="visible">
+			<path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--ill-accent)" stroke="var(--ill-arrow-outline)" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke fill" />
 		</marker>
-		<marker id="{uid}-motion-gold-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-			<path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--ill-gold)" />
+		<marker id="{uid}-motion-gold-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" overflow="visible">
+			<path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--ill-gold)" stroke="var(--ill-arrow-outline)" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke fill" />
 		</marker>
 	</defs>
 
@@ -124,37 +124,42 @@
 			<circle cx="276" cy="214" r="26" fill="var(--ill-skin)" stroke="none" />
 		</g>
 	{:else}
-	{#each pose.layers as layer, i (i)}
-		{#if layer.tag === 'rect'}
-			<rect x={layer.x} y={layer.y} width={layer.w} height={layer.h} rx={layer.rx} fill={layer.fill} opacity={layer.opacity} />
-		{:else if layer.tag === 'circle'}
-			{@const cx = series(layer.cx)}
-			{@const cy = series(layer.cy)}
-			<g clip-path={layer.clip ? `url(#${uid}-body)` : undefined}>
-				<circle class={layer.cls} cx={at(layer.cx)} cy={at(layer.cy)} r={layer.r} fill={ref(layer.fill)} opacity={layer.opacity}>
-					{#if cx}<animate attributeName="cx" values={cx} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
-					{#if cy}<animate attributeName="cy" values={cy} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
-				</circle>
-			</g>
-		{:else}
-			{@const d = pathValues(layer)}
-			<path
-				id={layer.silhouette ? `${uid}-s${i}` : undefined}
-				class={layer.cls}
-				d={at(layer.d)}
-				fill={ref(layer.fill) ?? 'none'}
-				stroke={layer.stroke}
-				stroke-width={layer.width}
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				stroke-dasharray={layer.dash}
-				opacity={layer.opacity}
-				marker-end={ref(layer.marker)}
-			>
-				{#if d}<animate attributeName="d" values={d} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
-			</path>
-		{/if}
-	{/each}
+		<g transform={pose.transform}>
+			{#each pose.layers as layer, i (i)}
+				{#if layer.tag === 'rect'}
+					<rect x={layer.x} y={layer.y} width={layer.w} height={layer.h} rx={layer.rx} fill={layer.fill} opacity={layer.opacity} />
+				{:else if layer.tag === 'circle'}
+					{@const cx = series(layer.cx)}
+					{@const cy = series(layer.cy)}
+					<g clip-path={layer.clip ? `url(#${uid}-body)` : undefined}>
+						<circle class={layer.cls} cx={at(layer.cx)} cy={at(layer.cy)} r={layer.r} fill={ref(layer.fill)} opacity={layer.opacity}>
+							{#if cx}<animate attributeName="cx" values={cx} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
+							{#if cy}<animate attributeName="cy" values={cy} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
+						</circle>
+					</g>
+				{:else}
+					{@const d = pathValues(layer)}
+					{#if layer.marker}
+						<path d={at(layer.d)} class={layer.cls} fill="none" stroke="var(--ill-arrow-outline)" stroke-width={(layer.width ?? 1) + 1.2} stroke-linecap="round" stroke-linejoin="round" stroke-dasharray={layer.dash} />
+					{/if}
+					<path
+						id={layer.silhouette ? `${uid}-s${i}` : undefined}
+						class={layer.cls}
+						d={at(layer.d)}
+						fill={ref(layer.fill) ?? 'none'}
+						stroke={layer.stroke}
+						stroke-width={layer.width}
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-dasharray={layer.dash}
+						opacity={layer.opacity}
+						marker-end={ref(layer.marker)}
+					>
+						{#if d}<animate attributeName="d" values={d} dur="{pose.dur}s" repeatCount="indefinite" calcMode="spline" {keyTimes} {keySplines} />{/if}
+					</path>
+				{/if}
+			{/each}
+		</g>
 	{/if}
 </svg>
 
@@ -172,12 +177,13 @@
 		--ill-skin: #f4bf98;
 		--ill-hair: #3b2a20;
 		--ill-shoe: #0f172a;
-		--ill-accent: #2563eb;
+		--ill-accent: #174db2;
+		--ill-arrow-outline: #f7faff;
 		--ill-mat: #8db8ea;
 		--ill-wall: rgba(48, 65, 93, 0.16);
 		--ill-band: #e2487a;
 		--ill-weight: #475569;
-		--ill-gold: #ffc93c;
+		--ill-gold: #a45108;
 		--ill-shadow: rgba(15, 23, 42, 0.12);
 		--ill-skin-far: #dda27f;
 		--ill-line: #1b2740;
@@ -197,6 +203,7 @@
 		--ill-hair: #9a6b4b;
 		--ill-shoe: #0b1220;
 		--ill-accent: #93c5fd;
+		--ill-arrow-outline: #172033;
 		--ill-mat: #4a6a95;
 		--ill-wall: rgba(226, 232, 240, 0.12);
 		--ill-band: #fb7aa4;
