@@ -2,6 +2,11 @@ import type { PoseDef, Rendered } from './figure.ts';
 import type { Side, StockStretch } from '../types.ts';
 import { repPhaseSeconds } from '../timeline.ts';
 
+type AnimationDefinition = Pick<PoseDef, 'still' | 'loop' | 'repStartAtEnd' | 'view' | 'facing'> & {
+	frames: readonly unknown[];
+	illustratedSide?: Side;
+};
+
 export interface IllustrationTempo {
 	repSeconds?: number;
 	upSeconds?: number;
@@ -20,7 +25,7 @@ export interface AnimationPlan {
  * animations, the SVG clock is driven by elapsed segment time.
  */
 export function animationPlan(
-	def: PoseDef,
+	def: AnimationDefinition,
 	pose: Rendered,
 	stock?: StockStretch,
 	tempo?: IllustrationTempo,
@@ -66,8 +71,8 @@ export function animationPlan(
 
 /** Front-facing figures show the near limb on the viewer's right (the
  * figure's left); side-facing figures looking right show their right side. */
-export function mirrorForSide(def: PoseDef, side?: Side | null): boolean {
+export function mirrorForSide(def: AnimationDefinition, side?: Side | null): boolean {
 	if (!side) return false;
-	const illustratedSide = def.view === 'front' || def.facing === -1 ? 'left' : 'right';
+	const illustratedSide = def.illustratedSide ?? (def.view === 'front' || def.view === 'three-quarter' || def.facing === -1 ? 'left' : 'right');
 	return side !== illustratedSide;
 }

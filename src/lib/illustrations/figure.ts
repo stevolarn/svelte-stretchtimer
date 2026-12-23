@@ -7,7 +7,7 @@
  * The figure is grounded on the floor automatically and centred unless placed.
  *
  * The body is drawn as filled, tapered shapes (torso with chest/waist/glutes,
- * muscled limbs, sneakers, mitten hands, T-shirt sleeves) rather than strokes.
+ * muscled limbs, sneakers, hands, T-shirt sleeves) rather than strokes.
  * Each depth group gets a single outline underlay so internal seams vanish and
  * overlapping parts stay readable. Every frame emits the same path commands,
  * so SMIL can interpolate between frames.
@@ -34,6 +34,10 @@ export interface Angles {
 	torso: number;
 	/** neck → head direction; defaults to torso */
 	head?: number;
+	/** Rotation around the vertical head axis, in degrees (front/three-quarter views). */
+	headTurn?: number;
+	/** Medial scapular movement shown in rear views, in illustration units. */
+	scapula?: number;
 	/** spine curve, positive bows toward the front */
 	bend?: number;
 	arm: number;
@@ -50,6 +54,9 @@ export interface Angles {
 	/** wrist → fingertips; defaults to the forearm, or flat on the floor when the hand is planted */
 	palm?: number;
 	farPalm?: number;
+	/** Surface presented toward the viewer when the hand is open. */
+	handSurface?: 'palm' | 'back' | 'edge';
+	farHandSurface?: 'palm' | 'back' | 'edge';
 	/** shoulders lifted toward the ears (units, ~0–2.5), for shrugs */
 	shrug?: number;
 	/**
@@ -88,8 +95,10 @@ export interface Arrow {
 	gold?: boolean;
 }
 
+export type FigureView = 'side' | 'front' | 'three-quarter' | 'rear';
+
 export interface PoseDef {
-	view?: 'side' | 'front';
+	view?: FigureView;
 	/** which way the front of the body points, relative to the spine */
 	facing?: 1 | -1;
 	frames: [Angles, ...Partial<Angles>[]];
@@ -209,7 +218,7 @@ interface Skeleton {
 	shrug: number;
 }
 
-function solve(a: Angles, view: 'side' | 'front', facing: 1 | -1): Skeleton {
+function solve(a: Angles, view: FigureView, facing: 1 | -1): Skeleton {
 	const pelvis: Pt = [0, 0];
 	const up = dir(a.torso);
 	const right: Pt = [-up[1] * facing, up[0] * facing];
@@ -218,15 +227,16 @@ function solve(a: Angles, view: 'side' | 'front', facing: 1 | -1): Skeleton {
 	const bend = a.bend ?? 0;
 	const spineMid = add(mid(pelvis, neck), right, bend);
 
-	const front = view === 'front';
+	const front = view !== 'side';
+	const quarter = view === 'three-quarter';
 	const sw = front ? 4.6 : 0;
 	const hw = front ? 3 : 0;
 	const shrug = a.shrug ?? 0;
 	const shoulderBase = add(neck, up, shrug - 1.6);
 	const shoulder = add(shoulderBase, right, sw);
-	const farShoulder = add(shoulderBase, right, -sw);
+	const farShoulder = add(shoulderBase, right, -sw * (quarter ? 0.55 : 1));
 	const hipNear = add(pelvis, right, hw);
-	const hipFar = add(pelvis, right, -hw);
+	const hipFar = add(pelvis, right, -hw * (quarter ? 0.55 : 1));
 
 	const headDir = dir(a.head ?? a.torso);
 	const head = add(neck, headDir, L.head);
@@ -437,7 +447,8 @@ interface Fig {
 
 type ArmSide = 'near' | 'far';
 
-function buildFigure(s: Skeleton, a: Angles, front: boolean, facing: 1 | -1, def: PoseDef, floorY: number): Fig {
+function buildFigure(s: Skeleton, a: Angles, view: FigureView, facing: 1 | -1, def: PoseDef, floorY: number): Fig {
+	const front = view !== 'side';
 	const j = s.joints;
 	const parts: Record<string, Shape> = {};
 
@@ -488,17 +499,26 @@ function buildFigure(s: Skeleton, a: Angles, front: boolean, facing: 1 | -1, def
 		parts[side + 'Sleeve'] = taper(add(sh, unit(sub(el, sh)), -0.35), 2.65, lerp(sh, el, 0.5), 2.2, { flatB: true });
 		const palmA = side === 'near' ? a.palm : a.farPalm;
 		const name: JointName = side === 'near' ? 'hand' : 'farHand';
-		if (holds.has(name)) {
-			parts[side + 'Hand'] = taper(add(wr, fore, 0.2), 1.35, add(wr, fore, 1.5), 1.55);
-		} else if (palmA === undefined && fore[1] > 0.45 && floorY - wr[1] < 3.8) {
-			// planted on the floor: palm flat, fingers toward the head
-			const d: Pt = [towardHead, 0];
-			const base: Pt = [wr[0] - towardHead * 0.3, wr[1] + 0.95];
-			parts[side + 'Hand'] = taper(base, 1.2, add(base, d, 2.6), 1.2);
-		} else {
-			const hd = palmA === undefined ? fore : dir(palmA);
-			parts[side + 'Hand'] = taper(add(wr, hd, 0.2), 1.2, add(wr, hd, 2.2), 1.38);
-		}
+		const grip = holds.has(name);
+		const planted = !grip && fore[1] > 0.45 && floorY - wr[1] < 3.8
+			&& (palmA === undefined || Math.abs(dir(palmA)[1]) < 0.15);
+		const hd: Pt = palmA !== undefined ? dir(palmA) : planted ? [towardHead, 0] : fore;
+		const base: Pt = planted ? [wr[0] - towardHead * 0.3, wr[1] + 0.8] : add(wr, hd, 0.2);
+		const transverse = perp(hd);
+		const surface = (side === 'near' ? a.handSurface : a.farHandSurface) ?? 'edge';
+		const thumbSide = (side === 'near' ? -1 : 1) * (surface === 'back' ? -1 : 1);
+		const thumb: Pt = [transverse[0] * thumbSide, transverse[1] * thumbSide];
+		const tip = add(base, hd, grip ? 1.55 : 2.45);
+		parts[side + 'Hand'] = taper(base, 1.15, tip, grip ? 1.4 : 1.2);
+		const thumbRoot = add(add(base, hd, 0.6), thumb, 0.65);
+		const thumbTip = add(add(base, hd, grip ? 1.35 : 1.5), thumb, planted ? 0.9 : 1.35);
+		parts[side + 'Thumb'] = taper(thumbRoot, 0.6, thumbTip, 0.48);
+		const markStart = add(add(tip, hd, -0.7), thumb, 0.55);
+		const markEnd = add(add(tip, hd, -0.4), thumb, -0.5);
+		parts[side + 'HandDetail'] = [
+			{ c: 'M', p: [markStart] },
+			{ c: 'Q', p: [add(tip, hd, surface === 'palm' ? -0.9 : -0.3), markEnd] }
+		];
 	};
 	arm('far');
 	arm('near');
@@ -517,9 +537,18 @@ function buildFigure(s: Skeleton, a: Angles, front: boolean, facing: 1 | -1, def
 			const deg = from + ((to - from) * i) / (steps - 1);
 			return add(hc, add([f[0] * Math.cos(rad(deg)), f[1] * Math.cos(rad(deg))], u, Math.sin(rad(deg))), r);
 		});
-	parts.head = smooth(wound(ring(HR, 0, 345, 24)));
+	const headOutline = ring(HR, 0, 345, 24);
+	if (front && view !== 'rear') {
+		const yaw = Math.sin(rad(a.headTurn ?? (view === 'three-quarter' ? 35 : 0)));
+		headOutline[0] = add(add(headOutline[0], f, Math.max(0, yaw) * 0.9), u, -Math.max(0, yaw) * 0.4);
+		headOutline[12] = add(add(headOutline[12], f, Math.min(0, yaw) * 0.9), u, Math.min(0, yaw) * 0.4);
+	}
+	parts.head = smooth(wound(headOutline));
 	const hr = HR + 0.45;
-	if (front) {
+	if (view === 'rear') {
+		parts.hair = smooth(wound([...ring(hr, 0, 180, 9), add(add(hc, f, -4.2), u, -2.7), add(hc, u, -4.3), add(add(hc, f, 4.2), u, -2.7)]));
+		parts.ears = [...taper(add(hc, f, HR - 0.2), 1.05, add(add(hc, f, HR - 0.2), u, -0.8), 0.95), ...taper(add(hc, f, -(HR - 0.2)), 1.05, add(add(hc, f, -(HR - 0.2)), u, -0.8), 0.95)];
+	} else if (front) {
 		parts.hair = smooth(wound([...ring(hr, 0, 180, 9), add(add(hc, f, -3.6), u, 1.4), add(hc, u, 2.6), add(add(hc, f, 3.6), u, 1.4)]));
 		parts.ears = [...taper(add(hc, f, HR - 0.2), 1.05, add(add(hc, f, HR - 0.2), u, -0.8), 0.95), ...taper(add(hc, f, -(HR - 0.2)), 1.05, add(add(hc, f, -(HR - 0.2)), u, -0.8), 0.95)];
 	} else {
@@ -535,11 +564,52 @@ function buildFigure(s: Skeleton, a: Angles, front: boolean, facing: 1 | -1, def
 		parts.ears = taper(add(add(hc, f, -0.7), u, -0.2), 1.15, add(add(hc, f, -0.6), u, -1.1), 0.95);
 	}
 
+	parts.backDetail = [];
+	if (view === 'rear') {
+		for (const side of [-1, 1]) {
+			const medial = (a.scapula ?? 0);
+			const B = (x: number, y: number) => add(add(j.neck, s.right, side * (x - medial)), u, -y);
+			parts.backDetail.push(
+				{ c: 'M', p: [B(4.1, 4.8)] },
+				{ c: 'Q', p: [B(3.1, 8.5), B(1.8, 11.6)] },
+				{ c: 'Q', p: [B(3.8, 10.6), B(4.6, 8.2)] }
+			);
+		}
+	}
+	const facialPoint = (x: number, y: number) => add(add(hc, f, x), u, y);
+	if (view === 'rear') {
+		parts.faceDetail = [];
+	} else if (front) {
+		const turn = rad(a.headTurn ?? (view === 'three-quarter' ? 35 : 0));
+		const center = Math.sin(turn) * 2.65;
+		const spacing = Math.max(0.45, Math.cos(turn) * 1.65);
+		parts.faceDetail = [
+			{ c: 'M', p: [facialPoint(center - spacing - 0.28, 0.35)] },
+			{ c: 'L', p: [facialPoint(center - spacing + 0.28, 0.35)] },
+			{ c: 'M', p: [facialPoint(center + spacing - 0.28, 0.35)] },
+			{ c: 'L', p: [facialPoint(center + spacing + 0.28, 0.35)] },
+			{ c: 'M', p: [facialPoint(center, 0.05)] },
+			{ c: 'Q', p: [facialPoint(center + Math.sin(turn) * 1.8, -0.65), facialPoint(center + 0.1, -1)] },
+			{ c: 'M', p: [facialPoint(center - 0.65, -2.05)] },
+			{ c: 'Q', p: [facialPoint(center, -2.2), facialPoint(center + 0.65, -2.05)] }
+		];
+	} else {
+		parts.faceDetail = [
+			{ c: 'M', p: [facialPoint(2.75, 0.45)] },
+			{ c: 'L', p: [facialPoint(3.15, 0.45)] },
+			{ c: 'M', p: [facialPoint(3.55, 0.15)] },
+			{ c: 'L', p: [facialPoint(4.65, -0.52)] },
+			{ c: 'L', p: [facialPoint(3.8, -0.8)] },
+			{ c: 'M', p: [facialPoint(3.1, -2)] },
+			{ c: 'L', p: [facialPoint(3.75, -2)] }
+		];
+	}
+
 	let minX = Infinity;
 	let maxX = -Infinity;
 	let maxY = -Infinity;
 	for (const [k, shape] of Object.entries(parts)) {
-		if (k.endsWith('Sole') || k === 'hair' || k === 'ears') continue;
+		if (k.endsWith('Sole') || k.endsWith('Detail') || k === 'hair' || k === 'ears') continue;
 		for (const p of shapePoints(shape)) {
 			minX = Math.min(minX, p[0]);
 			maxX = Math.max(maxX, p[0]);
@@ -579,7 +649,7 @@ function bandPath(a: Pt, b: Pt, w: number): string {
 export function renderPose(def: PoseDef): Rendered {
 	const view = def.view ?? 'side';
 	const facing = def.facing ?? 1;
-	const front = view === 'front';
+	const front = view !== 'side';
 	const base = def.frames[0];
 	const angles = def.frames.map((f) => ({ ...base, ...f }) as Angles);
 	const anchor = def.anchor ?? 'foot';
@@ -599,7 +669,7 @@ export function renderPose(def: PoseDef): Rendered {
 		}
 	}
 	const raw = angles.map((a) => solve(a, view, facing));
-	const figs = raw.map((s, i) => buildFigure(s, angles[i], front, facing, def, skeletonMaxY(s)));
+	const figs = raw.map((s, i) => buildFigure(s, angles[i], view, facing, def, skeletonMaxY(s)));
 	const b0 = figs[0].bounds;
 	const dx0 = def.x !== undefined ? def.x - raw[0].joints[anchor][0] : 50 - (b0.minX + b0.maxX) / 2;
 	const anchorX = raw[0].joints[anchor][0] + dx0;
@@ -612,7 +682,13 @@ export function renderPose(def: PoseDef): Rendered {
 		return out;
 	});
 
-	const P = (fn: (s: Skeleton) => string) => sk.map(fn);
+	const P = (fn: (s: Skeleton, i: number) => string) => sk.map(fn);
+	const grip = (s: Skeleton, i: number, name: JointName): Pt => {
+		if (name !== 'hand' && name !== 'farHand') return s.joints[name];
+		const a = angles[i];
+		const direction = name === 'hand' ? a.palm ?? a.forearm : a.farPalm ?? a.farForearm;
+		return add(s.joints[name], dir(direction), 1.35);
+	};
 	const J = (name: JointName) => sk.map((s) => s.joints[name]);
 	const D = (...names: string[]) => parts.map((ps) => names.map((n) => shapeToD(ps[n])).join(''));
 	const layers: Layer[] = [];
@@ -675,25 +751,30 @@ export function renderPose(def: PoseDef): Rendered {
 
 	const band = (prop: Extract<Prop, { type: 'band' }>): Layer => ({
 		tag: 'path',
-		d: P((s) => {
-			const end: Pt = prop.fixed ? [rest.joints[prop.to][0] + prop.fixed.dx, rest.joints[prop.to][1] + (prop.fixed.dy ?? 0)] : s.joints[prop.to];
-			return bandPath(s.joints[prop.from], end, prop.w ?? 2.4);
+		d: P((s, i) => {
+			const end: Pt = prop.fixed ? [rest.joints[prop.to][0] + prop.fixed.dx, rest.joints[prop.to][1] + (prop.fixed.dy ?? 0)] : grip(s, i, prop.to);
+			return bandPath(grip(s, i, prop.from), end, prop.w ?? 2.4);
 		}),
 		stroke: C.band,
 		width: 1.8,
 		fill: 'none'
 	});
 
-	const pantsFar = front ? C.pants : C.pantsFar;
-	const shirtFar = front ? C.shirt : C.shirtFar;
-	const skinFar = front ? C.skin : C.skinFar;
-	const armGroup = (side: ArmSide) =>
+	const flatView = view === 'front' || view === 'rear';
+	const pantsFar = flatView ? C.pants : C.pantsFar;
+	const shirtFar = flatView ? C.shirt : C.shirtFar;
+	const skinFar = flatView ? C.skin : C.skinFar;
+	const armGroup = (side: ArmSide) => {
+		const skin = side === 'near' ? C.skin : skinFar;
 		group([
-			[side + 'Upper', side === 'near' ? C.skin : skinFar],
-			[side + 'Fore', side === 'near' ? C.skin : skinFar],
-			[side + 'Hand', side === 'near' ? C.skin : skinFar],
+			[side + 'Upper', skin],
+			[side + 'Fore', skin],
+			[side + 'Hand', skin],
+			[side + 'Thumb', skin],
 			[side + 'Sleeve', side === 'near' ? C.shirt : shirtFar]
 		]);
+		layers.push({ tag: 'path', d: D(side + 'HandDetail'), stroke: C.line, width: 0.27, opacity: 0.65 });
+	};
 	const shoeGroup = (side: ArmSide) => {
 		if (front) group([[side + 'Shoe', C.shoe]]);
 		else group([[side + 'Shoe', C.shoe], [side + 'Sole', C.sole, 'nooutline']]);
@@ -701,8 +782,8 @@ export function renderPose(def: PoseDef): Rendered {
 
 	if (front) {
 		group([
-			['farThigh', C.pants],
-			['farShin', C.pants],
+			['farThigh', pantsFar],
+			['farShin', pantsFar],
 			['nearThigh', C.pants],
 			['nearShin', C.pants],
 			['pants', C.pants]
@@ -711,6 +792,7 @@ export function renderPose(def: PoseDef): Rendered {
 		shoeGroup('near');
 		for (const prop of def.props ?? []) if (prop.type === 'band' && !prop.over) layers.push(band(prop));
 		group([['shirt', C.shirt]]);
+		if (view === 'rear') layers.push({ tag: 'path', d: D('backDetail'), stroke: C.line, width: 0.45, opacity: 0.65 });
 		for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over) layers.push(band(prop));
 		group([
 			['ears', C.skinFar],
@@ -718,6 +800,7 @@ export function renderPose(def: PoseDef): Rendered {
 			['head', C.skin],
 			['hair', C.hair, 'nooutline']
 		]);
+		layers.push({ tag: 'path', d: D('faceDetail'), stroke: C.line, width: 0.4 });
 		armGroup('far');
 	} else {
 		group([
@@ -742,9 +825,21 @@ export function renderPose(def: PoseDef): Rendered {
 			['hair', C.hair, 'nooutline'],
 			['ears', C.skinFar, 'nooutline']
 		]);
+		layers.push({ tag: 'path', d: D('faceDetail'), stroke: C.line, width: 0.4 });
 	}
 
 	// Near arm on top, gripping any dumbbell
+	for (const prop of def.props ?? []) {
+		if (prop.type !== 'bar') continue;
+		const d = sk.map((s, i) => {
+			const a = prop.angle[Math.min(i, prop.angle.length - 1)] * (Math.PI / 180);
+			const u: Pt = [Math.sin(a), Math.cos(a)];
+			const p = grip(s, i, prop.at);
+			return `M${pt(add(p, u, -3))}L${pt(add(p, u, 10))}`;
+		});
+		layers.push({ tag: 'path', d, stroke: C.line, width: 4.4 });
+		layers.push({ tag: 'path', d, stroke: C.bar, width: 3 });
+	}
 	armGroup('near');
 	for (const prop of def.props ?? []) {
 		if (prop.type !== 'dumbbell') continue;
@@ -752,7 +847,7 @@ export function renderPose(def: PoseDef): Rendered {
 			const a = prop.angle[Math.min(i, prop.angle.length - 1)] * (Math.PI / 180);
 			const d: Pt = [Math.sin(a), Math.cos(a)];
 			const n: Pt = [-d[1], d[0]];
-			const p = s.joints[prop.at];
+			const p = grip(s, i, prop.at);
 			return { a: add(p, d, -3.6), b: add(p, d, 3.6), n };
 		});
 		layers.push({ tag: 'path', d: ends.map((e) => `M${pt(e.a)}L${pt(e.b)}`), stroke: C.weight, width: 1.4 });
@@ -763,20 +858,10 @@ export function renderPose(def: PoseDef): Rendered {
 			width: 2.8
 		});
 	}
-	for (const prop of def.props ?? []) {
-		if (prop.type !== 'bar') continue;
-		const d = sk.map((s, i) => {
-			const a = prop.angle[Math.min(i, prop.angle.length - 1)] * (Math.PI / 180);
-			const u: Pt = [Math.sin(a), Math.cos(a)];
-			const p = s.joints[prop.at];
-			return `M${pt(add(p, u, -3))}L${pt(add(p, u, 10))}`;
-		});
-		layers.push({ tag: 'path', d, stroke: C.line, width: 4.4 });
-		layers.push({ tag: 'path', d, stroke: C.bar, width: 3 });
-	}
+
 	// Straps sit on top so the towel reads even when it runs behind the body
 	for (const prop of def.props ?? []) {
-		if (prop.type === 'strap') layers.push({ tag: 'path', d: P((s) => `M${pt(s.joints[prop.from])}L${pt(s.joints[prop.to])}`), stroke: C.strap, width: 2.2 });
+		if (prop.type === 'strap') layers.push({ tag: 'path', d: P((s, i) => `M${pt(grip(s, i, prop.from))}L${pt(grip(s, i, prop.to))}`), stroke: C.strap, width: 2.2 });
 	}
 	for (const prop of def.props ?? []) {
 		if (prop.type !== 'ball') continue;
@@ -829,14 +914,10 @@ export function renderPose(def: PoseDef): Rendered {
 		maxX: Math.max(bounds.maxX, groundBounds.maxX),
 		maxY: Math.max(bounds.maxY, groundBounds.maxY)
 	};
-	const padding = 4;
-	const scale = Math.min(1.65, (100 - padding * 2) / (framed.maxX - framed.minX), (80 - padding * 2) / (framed.maxY - framed.minY));
-	const cx = (framed.minX + framed.maxX) / 2;
-	const cy = (framed.minY + framed.maxY) / 2;
-	const transform = `translate(50 40) scale(${scale}) translate(${-cx} ${-cy})`;
+	const transform = frameTransform(framed);
 
 	const n = sk.length;
-	const order = def.loop ? [...Array(n).keys(), 0] : n > 1 ? [...Array(n).keys(), ...[...Array(n - 1).keys()].reverse()] : [0];
+	const order = frameOrder(n, def.loop);
 	return { layers, transform, order, dur: def.dur ?? 3.2, still: def.still ?? 0 };
 }
 
@@ -913,4 +994,22 @@ function layerBounds(layers: Layer[]) {
 		}
 	}
 	return bounds;
+}
+
+/** Fit dedicated artwork with the same padding and camera as full figures. */
+export function fitLayers(layers: Layer[]): string {
+	return frameTransform(layerBounds(layers));
+}
+
+function frameTransform(bounds: ReturnType<typeof layerBounds>): string {
+	const padding = 4;
+	const scale = Math.min(1.65, (100 - padding * 2) / (bounds.maxX - bounds.minX), (80 - padding * 2) / (bounds.maxY - bounds.minY));
+	const cx = (bounds.minX + bounds.maxX) / 2;
+	const cy = (bounds.minY + bounds.maxY) / 2;
+	return `translate(50 40) scale(${scale}) translate(${-cx} ${-cy})`;
+}
+
+export function frameOrder(count: number, loop?: boolean): number[] {
+	const forward = [...Array(count).keys()];
+	return loop ? [...forward, 0] : [...forward, ...forward.slice(0, -1).reverse()];
 }

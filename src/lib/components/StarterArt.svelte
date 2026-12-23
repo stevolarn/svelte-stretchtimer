@@ -63,7 +63,7 @@
 		<path d="M50 10 A28 28 0 1 1 22 38" stroke-width="4" opacity="0.5" />
 	</g>
 
-	<g transform="translate(11 11.4) scale(0.78)">
+	<g transform="translate(11 11.4) scale(0.78) {pose.transform}">
 		{#each layers as layer, i (i)}
 			{#if layer.tag === 'rect'}
 				<rect x={layer.x} y={layer.y} width={layer.w} height={layer.h} rx={layer.rx} fill={layer.fill} opacity={layer.opacity} />
