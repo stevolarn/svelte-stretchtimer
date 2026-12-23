@@ -84,8 +84,11 @@ export function repPhaseSeconds(stretch: RepTempo): { up: number; down: number }
 	const total = clampRepSeconds(stretch.repSeconds);
 	const up = stretch.upSeconds;
 	if (typeof up === 'number' && Number.isFinite(up) && up > 0 && up < total) return { up, down: total - up };
-	const eccentric = illustrationExercise(stretch.name, stretch.iconKey)?.type === 'eccentrics';
-	const defaultUp = eccentric ? Math.min(total / 2, Math.max(0.5, total - 10, hundredths(total / 5))) : total / 2;
+	const stock = illustrationExercise(stretch.name, stretch.iconKey);
+	const fraction = stock?.defaultUpSeconds && stock.repSeconds
+		? stock.defaultUpSeconds / stock.repSeconds
+		: stock?.type === 'eccentrics' ? 0.2 : 0.5;
+	const defaultUp = fraction === 0.5 ? total / 2 : Math.min(10, total - 0.5, Math.max(0.5, total - 10, hundredths(total * fraction)));
 	return { up: defaultUp, down: total - defaultUp };
 }
 

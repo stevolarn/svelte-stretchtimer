@@ -36,6 +36,12 @@ export interface Angles {
 	head?: number;
 	/** Rotation around the vertical head axis, in degrees (front/three-quarter views). */
 	headTurn?: number;
+	/** Chin tuck/extension in a frontal projection, in degrees. */
+	headPitch?: number;
+	/** Head translation toward the back of the neck (side view). */
+	headRetract?: number;
+	/** Rotation of the torso around its vertical axis, in degrees. */
+	torsoTurn?: number;
 	/** Medial scapular movement shown in rear views, in illustration units. */
 	scapula?: number;
 	/** spine curve, positive bows toward the front */
@@ -59,6 +65,10 @@ export interface Angles {
 	farHandSurface?: 'palm' | 'back' | 'edge';
 	/** shoulders lifted toward the ears (units, ~0–2.5), for shrugs */
 	shrug?: number;
+	/** Independent shoulder lift, used for one-sided shoulder rolls. */
+	nearShrug?: number;
+	/** Abdominal expansion in a breathing exercise. */
+	breath?: number;
 	/**
 	 * Foreshortening: segment length as a fraction of full length, for limbs pointing toward or away
 	 * from the viewer (e.g. thighs of a figure seated facing out of the picture). A frame that sets it
@@ -71,6 +81,8 @@ export type Segment = 'torso' | 'arm' | 'forearm' | 'farArm' | 'farForearm' | 't
 
 export type Prop =
 	| { type: 'wall'; at: JointName; dx: number }
+	/** Wall directly behind the figure in a front/rear projection. */
+	| { type: 'wall-behind' }
 	| { type: 'block'; at: JointName; w?: number; dx?: number }
 	/** a chair seat under the joint (usually the pelvis); the backrest goes behind the back */
 	| { type: 'chair'; at: JointName; dx?: number }
@@ -78,7 +90,7 @@ export type Prop =
 	 * over: drawn on top of the near leg, e.g. a loop round both knees seen side on.
 	 * fixed: the `to` end stays put at that joint's still-frame position plus an offset (a band anchored to a wall).
 	 */
-	| { type: 'band'; from: JointName; to: JointName; w?: number; over?: boolean; fixed?: { dx: number; dy?: number } }
+	| { type: 'band'; from: JointName; to: JointName; w?: number; over?: boolean; foreground?: boolean; aboveKnees?: boolean; fixed?: { dx: number; dy?: number } }
 	/** a towel or strap held between two joints */
 	| { type: 'strap'; from: JointName; to: JointName }
 	/** FlexBar or rolled towel held in the hand; angle per frame like a dumbbell */
@@ -99,6 +111,10 @@ export type FigureView = 'side' | 'front' | 'three-quarter' | 'rear';
 
 export interface PoseDef {
 	view?: FigureView;
+	/** The active limb in the original (unmirrored) drawing. */
+	illustratedSide?: 'left' | 'right';
+	/** Repeat a contract-relax pattern even though the library classifies it as isometric. */
+	contractRelax?: boolean;
 	/** which way the front of the body points, relative to the spine */
 	facing?: 1 | -1;
 	frames: [Angles, ...Partial<Angles>[]];
@@ -216,6 +232,7 @@ interface Skeleton {
 	/** front of the chest (side view) / picture-right (front view) */
 	right: Pt;
 	shrug: number;
+	nearShrug: number;
 }
 
 function solve(a: Angles, view: FigureView, facing: 1 | -1): Skeleton {
@@ -229,17 +246,20 @@ function solve(a: Angles, view: FigureView, facing: 1 | -1): Skeleton {
 
 	const front = view !== 'side';
 	const quarter = view === 'three-quarter';
-	const sw = front ? 4.6 : 0;
+	const projectedWidth = Math.max(0.3, Math.abs(Math.cos(rad(a.torsoTurn ?? 0))));
+	const sw = front ? 4.6 * projectedWidth : 0;
 	const hw = front ? 3 : 0;
 	const shrug = a.shrug ?? 0;
+	const nearShrug = a.nearShrug ?? shrug;
 	const shoulderBase = add(neck, up, shrug - 1.6);
-	const shoulder = add(shoulderBase, right, sw);
+	const shoulder = add(add(shoulderBase, right, sw), up, nearShrug - shrug);
 	const farShoulder = add(shoulderBase, right, -sw * (quarter ? 0.55 : 1));
 	const hipNear = add(pelvis, right, hw);
 	const hipFar = add(pelvis, right, -hw * (quarter ? 0.55 : 1));
 
 	const headDir = dir(a.head ?? a.torso);
-	const head = add(neck, headDir, L.head);
+	const headFacing: Pt = [-headDir[1] * facing, headDir[0] * facing];
+	const head = add(add(neck, headDir, L.head), headFacing, -(a.headRetract ?? 0));
 	const elbow = add(shoulder, dir(a.arm), L.arm * k('arm'));
 	const hand = add(elbow, dir(a.forearm), L.forearm * k('forearm'));
 	const farElbow = add(farShoulder, dir(a.farArm), L.arm * k('farArm'));
@@ -251,7 +271,7 @@ function solve(a: Angles, view: FigureView, facing: 1 | -1): Skeleton {
 	const footLen = front ? 2.4 : L.foot;
 	const toe = add(foot, dir(footAngle(a, 'near', front, facing)), footLen);
 	const farToe = add(farFoot, dir(footAngle(a, 'far', front, facing)), footLen);
-	const face: Pt = [-headDir[1] * facing, headDir[0] * facing];
+	const face = headFacing;
 
 	return {
 		joints: { head, neck, shoulder, farShoulder, pelvis, elbow, hand, farElbow, farHand, knee, foot, farKnee, farFoot },
@@ -263,7 +283,8 @@ function solve(a: Angles, view: FigureView, facing: 1 | -1): Skeleton {
 		face,
 		up: headDir,
 		right,
-		shrug
+		shrug,
+		nearShrug
 	};
 }
 
@@ -426,16 +447,16 @@ function trunk(s: Skeleton, prof: Profile, rounded: boolean): Shape {
 	const fronts: Pt[] = [];
 	const backs: Pt[] = [];
 	// a shrug lifts the shirt's shoulder line with the shoulder joints
-	const lift = (t: number) => (rounded ? 0 : s.shrug * Math.min(1, Math.max(0, (t - 0.7) / 0.26)));
+	const lift = (t: number, amount = s.shrug) => (rounded ? 0 : amount * Math.min(1, Math.max(0, (t - 0.7) / 0.26)));
 	const up = unit(sub(s.joints.neck, s.joints.pelvis));
 	for (const [t, f, b] of prof) {
 		const { p, n } = spineAt(s, t);
-		fronts.push(add(add(p, n, f), up, lift(t)));
+		fronts.push(add(add(p, n, f), up, lift(t, s.nearShrug)));
 		backs.push(add(add(p, n, -b), up, lift(t)));
 	}
 	const first = prof[0][0];
 	const last = prof[prof.length - 1][0];
-	const top = add(spineAt(s, last + 0.03).p, up, lift(1));
+	const top = add(spineAt(s, last + 0.03).p, up, lift(1, (s.nearShrug + s.shrug) / 2));
 	const bottom = spineAt(s, first - (rounded ? 0.03 : 0.005)).p;
 	return smooth(wound([...fronts, top, ...backs.reverse(), bottom]));
 }
@@ -524,7 +545,12 @@ function buildFigure(s: Skeleton, a: Angles, view: FigureView, facing: 1 | -1, d
 	arm('near');
 
 	parts.pants = trunk(s, front ? PANTS_FRONT : PANTS_SIDE, true);
-	parts.shirt = trunk(s, front ? SHIRT_FRONT : SHIRT_SIDE, false);
+	const projectedWidth = Math.max(0.3, Math.abs(Math.cos(rad(a.torsoTurn ?? 0))));
+	const shirtProfile: Profile = (front ? SHIRT_FRONT : SHIRT_SIDE).map(([t, f, b]) => {
+		const expansion = (a.breath ?? 0) * Math.max(0, 1 - Math.abs(t - 0.34) / 0.24);
+		return front ? [t, f * projectedWidth + expansion, b * projectedWidth + expansion] : [t, f + expansion, b];
+	});
+	parts.shirt = trunk(s, shirtProfile, false);
 
 	// Neck, head, hair, ears
 	const hc = j.head;
@@ -532,14 +558,16 @@ function buildFigure(s: Skeleton, a: Angles, view: FigureView, facing: 1 | -1, d
 	const u = s.up;
 	parts.neck = taper(add(j.neck, unit(sub(j.neck, j.pelvis)), -1.2), 1.6, add(j.neck, u, 4.2), 1.45);
 	const HR = 5.0;
+	const pitch = front ? Math.sin(rad(a.headPitch ?? 0)) : 0;
+	const headHeight = 1 - Math.abs(pitch) * 0.16;
 	const ring = (r: number, from: number, to: number, steps: number) =>
 		Array.from({ length: steps }, (_, i) => {
 			const deg = from + ((to - from) * i) / (steps - 1);
-			return add(hc, add([f[0] * Math.cos(rad(deg)), f[1] * Math.cos(rad(deg))], u, Math.sin(rad(deg))), r);
+			return add(hc, add([f[0] * Math.cos(rad(deg)), f[1] * Math.cos(rad(deg))], u, Math.sin(rad(deg)) * headHeight), r);
 		});
 	const headOutline = ring(HR, 0, 345, 24);
 	if (front && view !== 'rear') {
-		const yaw = Math.sin(rad(a.headTurn ?? (view === 'three-quarter' ? 35 : 0)));
+		const yaw = Math.sin(rad(a.headTurn ?? a.torsoTurn ?? (view === 'three-quarter' ? 35 : 0)));
 		headOutline[0] = add(add(headOutline[0], f, Math.max(0, yaw) * 0.9), u, -Math.max(0, yaw) * 0.4);
 		headOutline[12] = add(add(headOutline[12], f, Math.min(0, yaw) * 0.9), u, Math.min(0, yaw) * 0.4);
 	}
@@ -576,11 +604,11 @@ function buildFigure(s: Skeleton, a: Angles, view: FigureView, facing: 1 | -1, d
 			);
 		}
 	}
-	const facialPoint = (x: number, y: number) => add(add(hc, f, x), u, y);
+	const facialPoint = (x: number, y: number) => add(add(hc, f, x), u, y * headHeight - pitch * 1.8);
 	if (view === 'rear') {
 		parts.faceDetail = [];
 	} else if (front) {
-		const turn = rad(a.headTurn ?? (view === 'three-quarter' ? 35 : 0));
+		const turn = rad(a.headTurn ?? a.torsoTurn ?? (view === 'three-quarter' ? 35 : 0));
 		const center = Math.sin(turn) * 2.65;
 		const spacing = Math.max(0.45, Math.cos(turn) * 1.65);
 		parts.faceDetail = [
@@ -703,7 +731,14 @@ export function renderPose(def: PoseDef): Rendered {
 
 	// Scenery
 	for (const prop of def.props ?? []) {
-		if (prop.type === 'wall') {
+		if (prop.type === 'wall-behind') {
+			// Keep the complete arm sweep in front of a visible wall, with fixed edges.
+			const left = Math.min(...figs.map((fig, i) => fig.bounds.minX + offsets[i][0])) - 4;
+			const right = Math.max(...figs.map((fig, i) => fig.bounds.maxX + offsets[i][0])) + 4;
+			const top = Math.min(...parts.flatMap((frame) => Object.values(frame).flatMap(shapePoints).map((point) => point[1]))) - 3;
+			layers.push({ tag: 'rect', x: left, y: top, w: right - left, h: FLOOR - top, rx: 0.6, fill: C.wall });
+			layers.push({ tag: 'path', d: [`M${n2(left)} ${n2(top)}V${FLOOR}H${n2(right)}V${n2(top)}`], stroke: C.prop, width: 0.85, opacity: 0.85 });
+		} else if (prop.type === 'wall') {
 			const x = rest.joints[prop.at][0] + prop.dx;
 			const w = 14;
 			const left = prop.dx < 0;
@@ -749,11 +784,17 @@ export function renderPose(def: PoseDef): Rendered {
 		for (const [name, fill] of items) layers.push({ tag: 'path', d: D(name), fill });
 	};
 
+	const bandContact = (s: Skeleton, i: number, name: JointName, aboveKnees?: boolean): Pt => {
+		if (aboveKnees && (name === 'knee' || name === 'farKnee')) {
+			return lerp(s.joints[name], name === 'knee' ? s.hipNear : s.hipFar, 0.24);
+		}
+		return grip(s, i, name);
+	};
 	const band = (prop: Extract<Prop, { type: 'band' }>): Layer => ({
 		tag: 'path',
 		d: P((s, i) => {
-			const end: Pt = prop.fixed ? [rest.joints[prop.to][0] + prop.fixed.dx, rest.joints[prop.to][1] + (prop.fixed.dy ?? 0)] : grip(s, i, prop.to);
-			return bandPath(grip(s, i, prop.from), end, prop.w ?? 2.4);
+			const end: Pt = prop.fixed ? [rest.joints[prop.to][0] + prop.fixed.dx, rest.joints[prop.to][1] + (prop.fixed.dy ?? 0)] : bandContact(s, i, prop.to, prop.aboveKnees);
+			return bandPath(bandContact(s, i, prop.from, prop.aboveKnees), end, prop.w ?? 2.4);
 		}),
 		stroke: C.band,
 		width: 1.8,
@@ -790,10 +831,10 @@ export function renderPose(def: PoseDef): Rendered {
 		]);
 		shoeGroup('far');
 		shoeGroup('near');
-		for (const prop of def.props ?? []) if (prop.type === 'band' && !prop.over) layers.push(band(prop));
+		for (const prop of def.props ?? []) if (prop.type === 'band' && !prop.over && !prop.foreground) layers.push(band(prop));
 		group([['shirt', C.shirt]]);
 		if (view === 'rear') layers.push({ tag: 'path', d: D('backDetail'), stroke: C.line, width: 0.45, opacity: 0.65 });
-		for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over) layers.push(band(prop));
+		for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over && !prop.foreground && view !== 'rear') layers.push(band(prop));
 		group([
 			['ears', C.skinFar],
 			['neck', C.skin],
@@ -801,6 +842,7 @@ export function renderPose(def: PoseDef): Rendered {
 			['hair', C.hair, 'nooutline']
 		]);
 		layers.push({ tag: 'path', d: D('faceDetail'), stroke: C.line, width: 0.4 });
+		if (view === 'rear') for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over && !prop.foreground) layers.push(band(prop));
 		armGroup('far');
 	} else {
 		group([
@@ -810,14 +852,14 @@ export function renderPose(def: PoseDef): Rendered {
 		shoeGroup('far');
 		armGroup('far');
 		// Bands sit between far and near limbs
-		for (const prop of def.props ?? []) if (prop.type === 'band' && !prop.over) layers.push(band(prop));
+		for (const prop of def.props ?? []) if (prop.type === 'band' && !prop.over && !prop.foreground) layers.push(band(prop));
 		group([
 			['pants', C.pants],
 			['nearThigh', C.pants],
 			['nearShin', C.pants]
 		]);
 		shoeGroup('near');
-		for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over) layers.push(band(prop));
+		for (const prop of def.props ?? []) if (prop.type === 'band' && prop.over && !prop.foreground) layers.push(band(prop));
 		group([['shirt', C.shirt]]);
 		group([
 			['neck', C.skin],
@@ -875,6 +917,9 @@ export function renderPose(def: PoseDef): Rendered {
 		const pts = Array.isArray(g) ? sk.map((s) => mid(s.joints[g[0]], s.joints[g[1]])) : J(g);
 		layers.push({ tag: 'circle', cx: pts.map((p) => n2(p[0])), cy: pts.map((p) => n2(p[1])), r: 7.5, fill: 'url(#ill-glow)', cls: 'glow-pulse', clip: true });
 	}
+
+	// A band held across outstretched wrists must remain visible over the arms.
+	for (const prop of def.props ?? []) if (prop.type === 'band' && prop.foreground) layers.push(band(prop));
 
 	for (const a of def.arrows ?? []) {
 		const p = rest.joints[a.at];

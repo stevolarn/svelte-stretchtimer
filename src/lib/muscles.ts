@@ -1,5 +1,5 @@
 import type { Routine, StockStretch, Stretch } from './types.ts';
-import { stockStretches } from './stockStretches.ts';
+import { stockIconMatches, stockStretches } from './stockStretches.ts';
 import { stockMuscles } from './stockMuscles.ts';
 
 /** Muscle groups, roughly head to toe. */
@@ -66,9 +66,10 @@ export function isMuscle(value: unknown): value is Muscle {
 /** The library entry a routine stretch came from: by name, then by picture. */
 export function stockFor(s: Pick<Stretch, 'name' | 'iconKey'>): StockStretch | undefined {
 	const name = s.name.trim().toLowerCase();
+	const iconKey = s.iconKey;
 	return (
 		stockStretches.find((item) => item.name.toLowerCase() === name) ??
-		(s.iconKey ? stockStretches.find((item) => item.iconKey === s.iconKey) : undefined)
+		(iconKey ? stockStretches.find((item) => stockIconMatches(item, iconKey)) : undefined)
 	);
 }
 

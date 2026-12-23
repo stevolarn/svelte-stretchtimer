@@ -10,6 +10,9 @@ export interface DetailDef {
 	loop?: boolean;
 	dur?: number;
 	illustratedSide?: Side;
+	/** Each configured repetition can demonstrate a distinct movement pattern. */
+	repCycles?: number[][];
+	peakHold?: number;
 }
 
 const skin = 'var(--ill-skin)';
@@ -66,6 +69,7 @@ interface HandFrame {
 	flex?: Flex;
 	fingers?: Flex[];
 	spread?: number;
+	fingerSpread?: number[];
 	/** Rotation about the forearm: 0 is palm facing the viewer, 180 is the back. */
 	yaw?: number;
 	/** Rotation of the whole hand about the wrist in the picture plane. */
@@ -74,9 +78,12 @@ interface HandFrame {
 	thumb?: Pt;
 	touchFinger?: number;
 	ballBetween?: boolean;
+	ballPinch?: boolean;
 	band?: 'all' | 'fingers' | 'thumb';
 	ball?: { at: Pt; radius: number };
 	dumbbell?: boolean;
+	/** An off-centre grip with the heavily loaded end along this screen angle. */
+	endWeight?: number;
 }
 
 const straight: Flex = [0, 0, 0];
@@ -106,7 +113,7 @@ function handArtwork(frame: HandFrame, wrist: Pt = [50, 58], forearmEnd: Pt = [5
 	const widths = [5.2, 5.5, 5.1, 4.5];
 	const joints = bases.map(([bx, by], i) => {
 		const flex = frame.fingers?.[i] ?? frame.flex ?? straight;
-		const spread = rad((frame.spread ?? 0) * (i - 1.5));
+		const spread = rad(frame.fingerSpread?.[i] ?? (frame.spread ?? 0) * (i - 1.5));
 		let x = bx, y = by, z = 0, bend = 0;
 		const points = [project(x, y, z)];
 		for (let j = 0; j < 3; j++) {
@@ -122,8 +129,18 @@ function handArtwork(frame: HandFrame, wrist: Pt = [50, 58], forearmEnd: Pt = [5
 	const thumbTip = frame.thumb ?? [-17, -15];
 	const thumbPoints = [project(-8, -7), project(-13, -10, 2), frame.touchFinger === undefined ? project(thumbTip[0], thumbTip[1], 3) : joints[frame.touchFinger][3]];
 
-	if (frame.ball && !frame.ballBetween) {
+	if (frame.ball && !frame.ballBetween && !frame.ballPinch) {
 		layers.push(disk(project(...frame.ball.at, 5), frame.ball.radius, ball));
+	}
+	if (frame.endWeight !== undefined) {
+		const theta = rad(frame.endWeight);
+		const axis: Pt = [Math.cos(theta), Math.sin(theta)];
+		const perpendicular: Pt = [-axis[1], axis[0]];
+		const center = project(0, -15, 7);
+		const point = (distance: number, width = 0): Pt => add(center, [axis[0] * distance + perpendicular[0] * width, axis[1] * distance + perpendicular[1] * width]);
+		layers.push(...outlined(polyline([point(-7), point(25)]), weight, 3.2));
+		layers.push(...outlined(polyline([point(-6, -6), point(-6, 6)]), weight, 5));
+		layers.push(...outlined(polyline([point(23, -9), point(23, 9)]), weight, 8));
 	}
 	if (frame.dumbbell) {
 		// The handle runs through the curled fingers; the plates remain exposed.
@@ -153,8 +170,8 @@ function handArtwork(frame: HandFrame, wrist: Pt = [50, 58], forearmEnd: Pt = [5
 	if (frame.dumbbell) {
 		layers.push(...outlined(polyline([project(-19, -23, 7), project(-19, -7, 7)]), weight, 6));
 	}
-	if (frame.ball && frame.ballBetween) {
-		const a = joints[0][2], b = joints[1][2];
+	if (frame.ball && (frame.ballBetween || frame.ballPinch)) {
+		const [a, b] = frame.ballPinch ? [joints[0][3], thumbPoints[2]] : [joints[0][2], joints[1][2]];
 		layers.push(disk([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], frame.ball.radius, ball));
 	}
 
@@ -193,26 +210,29 @@ function wristLift(yaw: number, neutralStill = false): DetailDef {
 		{ ...wristGrip, yaw, angle: 90 },
 		{ ...wristGrip, yaw, angle: 69 }
 	], { still: neutralStill ? 1 : 2 }, true);
-	detail.frames.forEach((layers) => layers.push(arrow('M81 53q7 -10 0 -23', true)));
+	detail.frames.forEach((layers) => {
+		layers.unshift({ tag: 'rect', x: 3, y: 47, w: 41, h: 4, rx: 1, fill: weight, opacity: 0.33 });
+		layers.push(arrow('M81 53q7 -10 0 -23', true));
+	});
 	return detail;
 }
 
 function forearmRotation(from: number, to: number, dumbbell = false): DetailDef {
-	const grip = dumbbell ? wristGrip : {};
-	const detail = hands([
-		{ ...grip, yaw: from, angle: 90 },
-		{ ...grip, yaw: (from + to) / 2, angle: 90 },
-		{ ...grip, yaw: to, angle: 90 }
-	], { still: 2 }, true);
+	const grip = dumbbell ? { flex: fist, thumb: [-5, -17] as Pt } : {};
+	const detail = hands([from, (from + to) / 2, to].map((yaw) => ({
+		...grip, yaw, angle: 90,
+		endWeight: dumbbell ? -90 + (yaw - 90) : undefined
+	})), { still: 2 }, true);
 	detail.frames.forEach((layers) => layers.push(arrow(from < to ? 'M39 20q10 -7 20 0' : 'M59 20q-10 -7 -20 0')));
 	return detail;
 }
 
 /** The assisting hand remains in contact with the fingers during the stretch. */
 function assistedWrist(yaw: number, hold = false): DetailDef {
+	if (hold) return resistedHand(yaw === 150 ? 'extension' : 'flexion');
 	const artwork = (angle: number): Layer[] => {
 		const wrist: Pt = [37, 36];
-		const hand = handArtwork({ yaw, angle, flex: hold ? [20, 15, 0] : straight }, wrist, [8, 36]);
+		const hand = handArtwork({ yaw, angle, flex: straight }, wrist, [8, 36]);
 		const direction = rad(angle);
 		const contact: Pt = [wrist[0] + Math.sin(direction) * 33, wrist[1] - Math.cos(direction) * 33];
 		const assistingWrist = add(contact, [12, -9]);
@@ -223,7 +243,125 @@ function assistedWrist(yaw: number, hold = false): DetailDef {
 		hand.push(arrow(`M${pt(add(contact, [-9, -12]))}v8`, true));
 		return hand;
 	};
-	return { frames: [artwork(hold ? 90 : 106), artwork(hold ? 90 : 145)], still: 1, dur: 3.6, illustratedSide: 'right' };
+	return { frames: [artwork(106), artwork(145)], still: 1, dur: 3.6, illustratedSide: 'right' };
+}
+
+/** Show the counter-hand above or below the working hand according to force. */
+function counterHand(layers: Layer[], contact: Pt, fromBelow: boolean, direction = 1) {
+	const offset = fromBelow ? 10 : -10;
+	const wrist = add(contact, [12, offset]);
+	layers.push(...outlined(polyline([add(wrist, [18, offset]), wrist, contact]), skin, 9));
+	for (const finger of [-3, 0, 3]) {
+		layers.push(...outlined(polyline([wrist, add(contact, [finger, 0])]), skin, 3.2));
+	}
+	layers.push(arrow(`M${pt(add(contact, [-8, direction > 0 ? -8 : 8]))}v${direction * 10}`, true));
+}
+
+function resistedHand(kind: 'extension' | 'flexion' | 'ulnar' | 'radial' | 'finger'): DetailDef {
+	const yaw = kind === 'extension' ? 150 : kind === 'flexion' || kind === 'finger' ? 30 : 90;
+	const upward = kind !== 'ulnar';
+	const frame = handArtwork({ yaw, angle: 90, flex: [20, 15, 0] }, [36, 40], [8, 40]);
+	frame.unshift({ tag: 'rect', x: 3, y: 47, w: 36, h: 4, rx: 1, fill: 'var(--ill-weight)', opacity: 0.33 });
+	const contact: Pt = [kind === 'finger' ? 71 : 58, upward ? 35 : 45];
+	counterHand(frame, contact, !upward, upward ? -1 : 1);
+	return { frames: [frame], still: 0, dur: 3, illustratedSide: 'right' };
+}
+
+/** A light dumbbell is lifted with the other hand, then lowered independently.
+ * The assisting hand moves away during the final low frame. */
+function assistedLower(yaw: number): DetailDef {
+	const wrist: Pt = [35, 40];
+	const artwork = (angle: number, assistance = true): Layer[] => {
+		const frame = handArtwork({ ...wristGrip, yaw, angle }, wrist, [8, 40]);
+		frame.unshift({ tag: 'rect', x: 3, y: 47, w: 35, h: 4, rx: 1, fill: 'var(--ill-weight)', opacity: 0.33 });
+		const theta = rad(angle);
+		const contact: Pt = assistance
+			? add(wrist, [Math.sin(theta) * 18, -Math.cos(theta) * 18 + 6])
+			: [73, 62];
+		const assistingWrist = add(contact, [13, 8]);
+		frame.push(...outlined(polyline([add(assistingWrist, [17, 9]), assistingWrist, contact]), skin, 9));
+		for (const offset of [-3, 0, 3]) frame.push(...outlined(polyline([assistingWrist, add(contact, [offset, 0])]), skin, 3.4));
+		frame.push(arrow('M73 18q10 10 0 25', true));
+		return frame;
+	};
+	return { frames: [artwork(111), artwork(90), artwork(69), artwork(90, false), artwork(111, false)], still: 2, repCycles: [[0, 1, 2, 3, 4]], dur: 5, illustratedSide: 'right' };
+}
+
+function deviation(radial: boolean): DetailDef {
+	const frames = [180, radial ? 158 : 202].map((angle) => {
+		const frame = handArtwork({ flex: fist, thumb: [-5, -17], yaw: 0, angle, endWeight: (radial ? 0 : 180) + angle - 180 }, [50, 36], [50, 5]);
+		frame.push(arrow(radial ? 'M79 65v-13' : 'M21 65v-13', true));
+		return frame;
+	});
+	return { frames, still: 1, dur: 3, illustratedSide: 'right' };
+}
+
+function bandWristExtension(): DetailDef {
+	const frames = [111, 90, 69].map((angle) => {
+		const frame = handArtwork({ flex: fist, thumb: [-5, -17], yaw: 150, angle }, [35, 35], [8, 35]);
+		frame.unshift({ tag: 'rect', x: 3, y: 42, w: 35, h: 4, rx: 1, fill: weight, opacity: 0.33 });
+		const theta = rad(angle);
+		const grip = add([35, 35], [Math.sin(theta) * 15, -Math.cos(theta) * 15]);
+		frame.push(path(polyline([grip, [57, 72], add(grip, [5, 2])]), { stroke: band, width: 2 }));
+		frame.push(arrow('M77 44v-15', true));
+		return frame;
+	});
+	return { frames, still: 2, dur: 4, illustratedSide: 'right' };
+}
+
+/** Use a close-up and the assisting hand to show the precise tissue being stretched. */
+function smallStretch(kind: 'ulnar' | 'thumb' | 'interossei' | 'lumbrical'): DetailDef {
+	const frames = [false, true].map((stretched) => {
+		const wrist: Pt = [48, 58];
+		const frame: HandFrame = kind === 'ulnar' ? { yaw: 180, angle: stretched ? 22 : 0 }
+			: kind === 'thumb' ? { thumb: stretched ? [-25, -9] : [-17, -15], yaw: 0 }
+			: kind === 'interossei' ? { yaw: 180, fingerSpread: stretched ? [-16, 1, 2, 3] : [-3, 1, 2, 3] }
+			: { yaw: 30, flex: stretched ? [-15, 90, 55] : hook };
+		const layers = handArtwork(frame, wrist, [48, 76]);
+		const contact: Pt = kind === 'thumb' ? add(wrist, [stretched ? -25 : -17, stretched ? -9 : -15])
+			: kind === 'interossei' ? [52, 22] : kind === 'lumbrical' ? [50, 32] : [stretched ? 59 : 48, 30];
+		const side = kind === 'thumb' ? -1 : 1;
+		const assistingWrist = add(contact, [side * 12, 10]);
+		layers.push(...outlined(polyline([add(assistingWrist, [side * 14, 10]), assistingWrist, contact]), skin, 9));
+		for (const offset of [-3, 0, 3]) layers.push(...outlined(polyline([assistingWrist, add(contact, [offset, 0])]), skin, 3.4));
+		layers.push(arrow(kind === 'thumb' ? 'M39 46h-12' : kind === 'interossei' ? 'M47 18h-10' : kind === 'lumbrical' ? 'M56 41v-9' : 'M41 21h12', true));
+		if (kind === 'interossei') layers.push(arrow('M59 18h10', true));
+		return layers;
+	});
+	return { frames, still: 1, dur: 3.4, illustratedSide: 'right' };
+}
+
+function wristCircles(): DetailDef {
+	const frames = [0, 15, 0, -15, 0, 16, -16].map((angle, i) => {
+		const wrist: Pt = [50, 45];
+		const offset = i === 2 ? -5 : i === 4 ? 5 : 0;
+		const center = add(wrist, [offset, 0]);
+		const frame = [
+			...handArtwork({ yaw: 55, flex: hook, angle: -90 + angle }, add(center, [5, 0]), [93, 52]),
+			...handArtwork({ yaw: 125, flex: hook, angle: 90 + angle }, add(center, [-5, 0]), [7, 52]),
+			arrow('M40 18q13 -9 22 0q5 8 -8 14')
+		];
+		return frame;
+	});
+	return { frames, still: 0, loop: true, dur: 6 };
+}
+
+function tylerTwist(reverse: boolean): DetailDef {
+	const direction = reverse ? -1 : 1;
+	const frames = [0, 1].map((twisted) => {
+		const wrist: Pt = [43, 50];
+		const grip: Pt = [59, 50];
+		const topGrip: Pt = [59 + direction * twisted * 6, 23];
+		const frame: Layer[] = [
+			...outlined(polyline([add(topGrip, [23, -4]), add(topGrip, [10, -4]), topGrip]), skin, 10),
+			...outlined(polyline([add(grip, [0, 12]), grip, topGrip, add(topGrip, [0, -10])]), 'var(--ill-band)', 7),
+			...handArtwork({ flex: fist, yaw: reverse ? 25 : 155, angle: 90 + direction * (twisted ? -12 : 12) }, wrist, [8, 50]),
+		];
+		for (const offset of [-3, 0, 3]) frame.push(...outlined(polyline([add(topGrip, [6, -3]), add(topGrip, [offset, 3])]), skin, 3.5));
+		frame.push(arrow(reverse ? 'M73 35q-9 -12 -21 -3' : 'M47 35q9 -12 21 -3', true));
+		return frame;
+	});
+	return { frames, still: 1, dur: 5, illustratedSide: 'right' };
 }
 
 function prayer(reverse: boolean): DetailDef {
@@ -241,7 +379,7 @@ function prayer(reverse: boolean): DetailDef {
 }
 
 /** Overhead drawing of prone arm shapes, with the head and lower body fixed. */
-function proneArms(kind: 'Y' | 'T' | 'W'): Layer[] {
+function proneArms(kind: 'Y' | 'T' | 'W', lifted: boolean): Layer[] {
 	const layers: Layer[] = [
 		{ tag: 'rect', x: 30, y: 2, w: 40, h: 76, rx: 5, fill: 'var(--ill-mat)' },
 		{ tag: 'rect', x: 41, y: 5, w: 18, h: 12, rx: 2, fill: 'var(--ill-sole)' },
@@ -260,8 +398,11 @@ function proneArms(kind: 'Y' | 'T' | 'W'): Layer[] {
 	};
 	for (const side of [-1, 1]) {
 		const mirror = ([x, y]: Pt): Pt => side === -1 ? [x, y] : [100 - x, y];
-		const [elbow, hand] = positions[kind].map(mirror);
+		const [groundElbow, groundHand] = positions[kind].map(mirror);
+		const elbow = add(groundElbow, [0, lifted ? -1.4 : 0]);
+		const hand = add(groundHand, [0, lifted ? -3 : 0]);
 		const shoulder = mirror([40, 24]);
+		layers.push(path(polyline([shoulder, add(groundElbow, [0, 2]), add(groundHand, [0, 3])]), { stroke: line, width: 6.5, opacity: 0.18 }));
 		layers.push(...outlined(polyline([shoulder, elbow, hand]), skin, 5.6));
 		const sleeve: Pt = [shoulder[0] + (elbow[0] - shoulder[0]) * 0.55, shoulder[1] + (elbow[1] - shoulder[1]) * 0.55];
 		layers.push(stroke(polyline([shoulder, sleeve]), shirt, 6.2));
@@ -284,24 +425,29 @@ export const details: Record<string, DetailDef> = {
 	'finger-band': hands([closedBand, openBand], { still: 1 }),
 	'finger-band-half': hands([{ ...closedBand, spread: 4 }, { ...openBand, spread: 8, thumb: [-17, -14] }], { still: 1 }),
 	'finger-band-no-thumb': hands([{ ...closedBand, band: 'fingers' }, { ...openBand, band: 'fingers' }], { still: 1 }),
-	'finger-band-single': hands(Array.from({ length: 4 }, (_, i) => ({
-		...closedBand, fingers: Array.from({ length: 4 }, (_, j) => j === i ? straight : [30, 35, 12] as Flex)
-	})), { loop: true, still: 1, dur: 5 }),
+	'finger-band-single': hands(Array.from({ length: 4 }, (_, i) => [
+		{ ...closedBand, flex: [30, 35, 12] as Flex },
+		{ ...closedBand, fingers: Array.from({ length: 4 }, (_, j) => j === i ? straight : [30, 35, 12] as Flex) }
+	]).flat(), { loop: true, still: 1, dur: 5, repCycles: [[0, 1, 0], [2, 3, 2], [4, 5, 4], [6, 7, 6]] }),
 	'finger-band-single-lower': hands(Array.from({ length: 4 }, (_, i) => [
-		openBand,
-		{ ...openBand, fingers: Array.from({ length: 4 }, (_, j) => j === i ? [30, 35, 12] as Flex : straight) }
-	]).flat(), { loop: true, still: 1, dur: 6 }),
+		{ ...openBand, fingers: Array.from({ length: 4 }, (_, j) => j === i ? [30, 35, 12] as Flex : straight) },
+		openBand
+	]).flat(), { loop: true, still: 1, dur: 6, repCycles: [[0, 1, 0], [2, 3, 2], [4, 5, 4], [6, 7, 6]] }),
 	'thumb-band': hands([thumbIn, thumbOut], { still: 1 }),
 	'thumb-band-extension': hands([{ ...thumbIn, yaw: 40 }, { ...thumbOut, yaw: 40, thumb: [-25, -7] }], { still: 1 }),
 	'thumb-band-flexion': hands([thumbOut, { ...thumbIn, thumb: [6, -10] }], { still: 1 }),
 	'thumb-opposition': hands(Array.from({ length: 4 }, (_, i) => [
 		openBand,
 		{ ...closedBand, fingers: Array.from({ length: 4 }, (_, j) => j === i ? [15, 80, 20] as Flex : straight), touchFinger: i }
-	]).flat(), { loop: true, still: 1, dur: 6 }),
+	]).flat(), { loop: true, still: 1, dur: 6, repCycles: [[0, 1, 0], [2, 3, 2], [4, 5, 4], [6, 7, 6]] }),
 	'db-wrist-extension': wristLift(135),
 	'db-wrist-flexion': wristLift(35, true),
 	'db-pronation': forearmRotation(90, 165, true),
 	'db-supination': forearmRotation(90, 15, true),
+	'db-pronation-hold': { ...forearmRotation(90, 165, true), still: 1 },
+	'db-supination-hold': { ...forearmRotation(90, 15, true), still: 1 },
+	'db-wrist-extension-eccentric': assistedLower(135),
+	'db-wrist-flexion-eccentric': assistedLower(35),
 	'ball-squeeze': hands([
 		{ flex: [20, 25, 15], ball: { at: [0, -14], radius: 11 }, thumb: [-17, -12] },
 		{ flex: fist, ball: { at: [0, -14], radius: 9.5 }, thumb: [-6, -14] }
@@ -315,8 +461,8 @@ export const details: Record<string, DetailDef> = {
 		{ ball: { at: [-1, -12], radius: 8 }, thumb: [-6, -12] }
 	], { still: 1 }),
 	'ball-pinch': hands([
-		{ spread: 5, fingers: [[30, 35, 0], straight, straight, straight], thumb: [-20, -24], ball: { at: [-12, -30], radius: 5 } },
-		{ spread: 5, fingers: [[30, 45, 10], straight, straight, straight], thumb: [-13, -27], ball: { at: [-12, -28], radius: 4 } }
+		{ spread: 5, thumb: [-22, -31], ballPinch: true, ball: { at: [0, 0], radius: 5 } },
+		{ spread: 5, thumb: [-17, -34], ballPinch: true, ball: { at: [0, 0], radius: 4 } }
 	], { still: 1 }),
 	'ball-fingertip-squeeze': hands([
 		{ flex: hook, thumb: [-17, -24], ball: { at: [0, -27], radius: 10 } },
@@ -326,30 +472,36 @@ export const details: Record<string, DetailDef> = {
 		{ flex: fist, thumb: [-2, -11], angle: 0 },
 		{ flex: fist, thumb: [-2, -11], angle: 18 }
 	], { still: 1 }),
-	'db-ulnar-deviation': hands([
-		{ ...wristGrip, yaw: 0, angle: 90 },
-		{ ...wristGrip, yaw: 0, angle: 112 }
-	], { still: 1 }, true),
-	'db-radial-deviation': hands([
-		{ ...wristGrip, yaw: 0, angle: 90 },
-		{ ...wristGrip, yaw: 0, angle: 68 }
-	], { still: 1 }, true),
+	'db-ulnar-deviation': deviation(false),
+	'db-radial-deviation': deviation(true),
+	'band-wrist-extension': bandWristExtension(),
+	'tyler-twist': tylerTwist(false),
+	'reverse-tyler-twist': tylerTwist(true),
+	'wrist-circles': wristCircles(),
+	'ulnar-deviator-stretch': smallStretch('ulnar'),
+	'thumb-flexor-stretch': smallStretch('thumb'),
+	'interossei-stretch': smallStretch('interossei'),
+	'lumbrical-stretch': smallStretch('lumbrical'),
 
 	'wrist-flexor': assistedWrist(30),
 	'chair-wrist-extension': assistedWrist(30),
 	'wrist-extensor': assistedWrist(150),
 	'hand-resist-extension': assistedWrist(150, true),
 	'hand-resist-flexion': assistedWrist(30, true),
-	'finger-flexion-hold': assistedWrist(30, true),
+	'finger-flexion-hold': resistedHand('finger'),
+	'hand-resist-ulnar': resistedHand('ulnar'),
+	'hand-resist-radial': resistedHand('radial'),
 	'prayer-stretch': prayer(false),
 	'reverse-prayer': prayer(true),
 
-	'prone-ytw': { frames: [proneArms('Y'), proneArms('T'), proneArms('W')], loop: true, dur: 5, still: 0 }
+	'prone-ytw': { frames: (['Y', 'T', 'W'] as const).flatMap((kind) => [proneArms(kind, false), proneArms(kind, true)]), loop: true, dur: 5, still: 1, repCycles: [[0, 1, 0], [2, 3, 2], [4, 5, 4]] }
 };
 
 /** Disambiguate existing shared assignments using the stored exercise name. */
 export function detailFor(key: string, name?: string): DetailDef | undefined {
 	const normalized = name?.trim().toLowerCase();
+	if (key === 'db-wrist-extension' && normalized === 'tennis elbow slow lowers') return details['db-wrist-extension-eccentric'];
+	if (key === 'db-wrist-flexion' && normalized === 'golfer’s elbow slow lowers') return details['db-wrist-flexion-eccentric'];
 	if (key === 'prayer-stretch' && normalized === 'reverse prayer stretch') return details['reverse-prayer'];
 	if (key === 'tendon-glides' && normalized === 'forearm rotations') return details['forearm-rotations'];
 	if (key === 'finger-band') {

@@ -64,6 +64,8 @@ export interface StockStretch {
 	defaultReps?: number;
 	/** rep-based move: seconds per rep */
 	repSeconds?: number;
+	/** Default duration of the active phase for exercises with a prescribed hold. */
+	defaultUpSeconds?: number;
 	iconKey: string;
 }
 

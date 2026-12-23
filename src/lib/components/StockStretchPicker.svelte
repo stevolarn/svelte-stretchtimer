@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Modal from './Modal.svelte';
 	import { pickerFilters, remembered } from '$lib/filters.svelte';
-	import { stockStretches } from '$lib/stockStretches';
+	import { stockIconMatches, stockStretches } from '$lib/stockStretches';
 	import type { MovementPosition, MovementType, StockStretch, Stretch } from '$lib/types';
 	import StretchIllustration from './StretchIllustration.svelte';
 	import MuscleChips from './MuscleChips.svelte';
@@ -37,7 +37,7 @@
 	const existingPoses = $derived(
 		new Set(existing.filter((s) => s.iconKey && !stockNames.has(s.name.trim().toLowerCase())).map((s) => s.iconKey))
 	);
-	const inRoutine = (stock: StockStretch) => existingNames.has(stock.name.toLowerCase()) || existingPoses.has(stock.iconKey);
+	const inRoutine = (stock: StockStretch) => existingNames.has(stock.name.toLowerCase()) || [...existingPoses].some((key) => key && stockIconMatches(stock, key));
 
 	const favourites = $derived(new Set(settings.favouriteStretches ?? []));
 	/** Focus areas covering where you've logged pain in the last two weeks. */

@@ -4,6 +4,8 @@
 	import { renderPose, type Layer } from '$lib/illustrations/figure';
 	import { poses } from '$lib/illustrations/poses';
 	import { detailFor, renderDetail } from '$lib/illustrations/details';
+	import { bodyDetails } from '$lib/illustrations/bodyDetails';
+	import { scapularDetails } from '$lib/illustrations/scapularDetails';
 	import { animationPlan, mirrorForSide, type IllustrationTempo } from '$lib/illustrations/animation';
 	import type { Segment, Side } from '$lib/types';
 
@@ -60,12 +62,12 @@
 
 	const key = $derived(resolveIconKey(iconKey, name));
 	/** Stretches with no matching drawing show the app's logo mark instead of a pose. */
-	const detail = $derived(detailFor(key, name));
+	const detail = $derived(bodyDetails[key] ?? scapularDetails[key] ?? detailFor(key, name));
 	const isLogo = $derived((!detail && !poses[key]) || key === 'stretch');
 	const figure = $derived(poses[key] ?? poses.stretch);
 	const def = $derived(detail ?? figure);
 	const pose = $derived(detail ? renderDetail(detail) : renderPose(figure));
-	const stock = $derived(illustrationExercise(name, iconKey ?? key));
+	const stock = $derived(illustrationExercise(name, key));
 	const plan = $derived(animationPlan(def, pose, stock, segment?.reps ? segment : tempo, segment?.seconds));
 	const clocked = $derived(segment?.kind === 'stretch');
 	const moving = $derived(!reducedMotion && (animated || clocked) && plan.order.length > 1);

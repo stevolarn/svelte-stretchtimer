@@ -1813,7 +1813,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Press the backs of your hands together with fingers pointing down, elbows out, and hold without forcing.',
 		sides: 'one',
 		defaultSeconds: 20,
-		iconKey: 'prayer-stretch'
+		iconKey: 'reverse-prayer'
 	},
 	{
 		id: 'mob-tendon-glides',
@@ -1835,7 +1835,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Elbows bent at your sides, turn palms up then down in a slow, full arc to keep the forearm muscles moving.',
 		sides: 'one',
 		defaultSeconds: 30,
-		iconKey: 'tendon-glides'
+		iconKey: 'forearm-rotations'
 	},
 	{
 		id: 'mob-median-nerve-glide',
@@ -1945,7 +1945,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Lift your shoulders toward your ears, pause, then let them drop down and back. Repeat slowly.',
 		sides: 'one',
 		defaultSeconds: 30,
-		iconKey: 'shoulder-rolls'
+		iconKey: 'shrug-and-drop'
 	},
 
 	/* ==========================================================================
@@ -1971,7 +1971,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Open the hand about halfway and pulse quickly in and out against the band. Keep the wrist relaxed and straight.',
 		sides: 'two',
 		defaultSeconds: 30,
-		iconKey: 'finger-band'
+		iconKey: 'finger-band-half'
 	},
 	{
 		id: 'dynamic-finger-band-spreads',
@@ -1982,7 +1982,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Thumb out of its loop, spread the four fingers apart sideways against the band, then bring them back together.',
 		sides: 'two',
 		defaultSeconds: 30,
-		iconKey: 'finger-band'
+		iconKey: 'finger-band-no-thumb'
 	},
 	{
 		id: 'dynamic-thumb-band-abduction',
@@ -2015,7 +2015,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Open the hand halfway and hold steady against the band. Easier on sore hands than a full open hold.',
 		sides: 'two',
 		defaultSeconds: 25,
-		iconKey: 'finger-band'
+		iconKey: 'finger-band-half'
 	},
 	{
 		id: 'iso-thumb-band-hold',
@@ -2063,7 +2063,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'With the hand open, let one finger at a time drift back toward the palm slowly while the others stay wide.',
 		sides: 'two',
 		defaultSeconds: 40,
-		iconKey: 'finger-band'
+		iconKey: 'finger-band-single-lower'
 	},
 	{
 		id: 'dynamic-thumb-band-extension',
@@ -2158,7 +2158,7 @@ export const stockStretches: StockStretch[] = [
 		defaultSeconds: 60,
 		defaultReps: 15,
 		repSeconds: 4,
-		iconKey: 'db-forearm-rotation'
+		iconKey: 'db-pronation'
 	},
 	{
 		id: 'dynamic-db-supination',
@@ -2171,7 +2171,7 @@ export const stockStretches: StockStretch[] = [
 		defaultSeconds: 60,
 		defaultReps: 15,
 		repSeconds: 4,
-		iconKey: 'db-forearm-rotation'
+		iconKey: 'db-supination'
 	},
 	{
 		id: 'dynamic-db-ulnar-deviation',
@@ -2230,7 +2230,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Elbow at 90°, rotate the upright dumbbell partway palm-down and hold it there against the pull of the weight.',
 		sides: 'two',
 		defaultSeconds: 20,
-		iconKey: 'db-forearm-rotation'
+		iconKey: 'db-pronation-hold'
 	},
 	{
 		id: 'iso-db-supination-hold',
@@ -2241,7 +2241,7 @@ export const stockStretches: StockStretch[] = [
 		description: 'Elbow at 90°, rotate the upright dumbbell partway palm-up and hold it there against the pull of the weight.',
 		sides: 'two',
 		defaultSeconds: 20,
-		iconKey: 'db-forearm-rotation'
+		iconKey: 'db-supination-hold'
 	},
 	{
 		id: 'iso-db-ulnar-deviation-hold',
@@ -2280,7 +2280,7 @@ export const stockStretches: StockStretch[] = [
 		defaultSeconds: 75,
 		defaultReps: 15,
 		repSeconds: 5,
-		iconKey: 'db-wrist-extension'
+		iconKey: 'db-wrist-extension-eccentric'
 	},
 	{
 		id: 'ecc-golfers-elbow',
@@ -2293,7 +2293,7 @@ export const stockStretches: StockStretch[] = [
 		defaultSeconds: 75,
 		defaultReps: 15,
 		repSeconds: 5,
-		iconKey: 'db-wrist-flexion'
+		iconKey: 'db-wrist-flexion-eccentric'
 	},
 	{
 		id: 'iso-hand-wrist-extension',
@@ -2822,7 +2822,8 @@ export const stockStretches: StockStretch[] = [
 		defaultSeconds: 50,
 		defaultReps: 10,
 		repSeconds: 5,
-		iconKey: 'high-plank'
+		defaultUpSeconds: 4,
+		iconKey: 'plank-scapular-protraction'
 	},
 	{
 		id: 'dynamic-quadruped-scapular-protraction',
@@ -2835,7 +2836,8 @@ export const stockStretches: StockStretch[] = [
 		defaultSeconds: 50,
 		defaultReps: 10,
 		repSeconds: 5,
-		iconKey: 'cat-cow'
+		defaultUpSeconds: 4,
+		iconKey: 'quadruped-scapular-protraction'
 	},
 	{
 		id: 'dynamic-sidelying-external-rotation',
@@ -3183,10 +3185,36 @@ const keywordMap: Record<string, string> = {
 	pry: 'deep-squat-pry'
 };
 
+/** Previous shared drawing keys. Retain compatibility when loading an older
+ * routine, including matching a renamed exercise by its former picture. */
+const legacyIconByName: Record<string, string> = {
+	'reverse prayer stretch': 'prayer-stretch',
+	'forearm rotations': 'tendon-glides',
+	'finger band pulses': 'finger-band',
+	'finger spreads (no thumb)': 'finger-band',
+	'finger band half-open hold': 'finger-band',
+	'single-finger slow lowers': 'finger-band',
+	'dumbbell pronation': 'db-forearm-rotation',
+	'dumbbell supination': 'db-forearm-rotation',
+	'dumbbell pronation hold': 'db-forearm-rotation',
+	'dumbbell supination hold': 'db-forearm-rotation',
+	'tennis elbow slow lowers': 'db-wrist-extension',
+	'golfer’s elbow slow lowers': 'db-wrist-flexion',
+	'plank scapular protraction': 'high-plank',
+	'all-fours scapular protraction': 'cat-cow',
+	'shrug and drop': 'shoulder-rolls',
+};
+
+export function stockIconMatches(stock: StockStretch, iconKey: string): boolean {
+	return stock.iconKey === iconKey || legacyIconByName[stock.name.toLowerCase()] === iconKey;
+}
+
 export function resolveIconKey(iconKey?: string, name?: string): string {
+	const lower = name?.trim().toLowerCase();
+	const stock = lower ? stockStretches.find((item) => item.name.toLowerCase() === lower) : undefined;
+	if (stock && (!iconKey || legacyIconByName[stock.name.toLowerCase()] === iconKey)) return stock.iconKey;
 	if (iconKey) return iconKey;
-	if (!name) return 'stretch';
-	const lower = name.toLowerCase();
+	if (!lower) return 'stretch';
 	for (const [kw, key] of Object.entries(keywordMap)) {
 		if (lower.includes(kw)) return key;
 	}
@@ -3201,6 +3229,6 @@ export function illustrationExercise(name?: string, iconKey?: string): StockStre
 	const named = stockStretches.find((stock) => lower === stock.name.toLowerCase());
 	if (named) return named;
 	if (!iconKey) return undefined;
-	const matches = stockStretches.filter((stock) => stock.iconKey === iconKey);
+	const matches = stockStretches.filter((stock) => stockIconMatches(stock, iconKey));
 	return matches.every((stock) => stock.type === matches[0]?.type) ? matches[0] : undefined;
 }
