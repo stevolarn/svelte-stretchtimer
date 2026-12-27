@@ -82,7 +82,7 @@ Browse the illustrated starters on an empty Routines page or in the New routine 
 - **Language**: TypeScript
 - **Bundler**: [Vite](https://vitejs.dev/)
 - **Styling**: Vanilla CSS Design Tokens (Automatic Light / Dark / System theme)
-- **Deployment**: [Cloudflare Pages](https://pages.cloudflare.com/) (`@sveltejs/adapter-cloudflare`)
+- **Deployment**: [Stretch & Recovery](https://stretch.stevolarn.com/) runs on Cloudflare Workers (`@sveltejs/adapter-cloudflare`).
 
 ---
 
