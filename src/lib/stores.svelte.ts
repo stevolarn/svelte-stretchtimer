@@ -35,6 +35,7 @@ import { routinesFromMarkdown, routineToMarkdown } from './markdown.ts';
 import { areaLabel, isRehabArea, newAreaState, planStretches, stageName } from './rehab.ts';
 import { routineEquipment, type Equipment } from './stockTags.ts';
 import { BASIC_EQUIPMENT } from './focus.ts';
+import { starterCatalog, type StarterMetadata, type StarterRoutineKind } from './starterCatalog.ts';
 import { stockStretches } from './stockStretches.ts';
 import { clampMoveSets, clampReps, clampRepSeconds, clampRest, clampRounds } from './timeline.ts';
 import { normalizeGroups } from './groups.ts';
@@ -189,39 +190,6 @@ export function newRoutine(name = 'New routine', breakSeconds = 5): Routine {
 	return { id: uid(), name, stretches: [], createdAt: Date.now(), breakSeconds };
 }
 
-export type StarterRoutineKind =
-	| 'desk-reset'
-	| 'morning-mobility'
-	| 'bedtime-wind-down'
-	| 'lower-body-reset'
-	| 'runner-recovery'
-	| 'full-body-mobility'
-	| 'posture-fix'
-	| 'lower-back-relief'
-	| 'hip-opener'
-	| 'pre-workout-warmup'
-	| 'core-isometrics'
-	| 'band-isometrics'
-	| 'isometric-flexibility'
-	| 'wrist-relief'
-	| 'typing-break'
-	| 'nerve-glides'
-	| 'thoracic-outlet'
-	| 'neck-shoulder-release'
-	| 'finger-band'
-	| 'wrist-dumbbells'
-	| 'wrist-dumbbell-holds'
-	| 'elbow-relief'
-	| 'shoulder-rehab'
-	| 'rsi-upper-body'
-	| 'neck-shoulder-strength'
-	| 'tennis-elbow-loading'
-	| 'golfers-elbow-loading'
-	| 'wrist-forearm-strength'
-	| 'physio-wrist-shoulder'
-	| 'loop-band-full-body'
-	| 'neck-shoulder-wrist-stretch';
-
 type StarterStretch = Partial<Stretch> & Pick<Stretch, 'name' | 'description' | 'sides'>;
 
 /**
@@ -263,10 +231,9 @@ function dose(
 
 const starterDefinitions: Record<
 	StarterRoutineKind,
-	{ name: string; stretches: StarterStretch[]; breakSeconds?: number; sets?: number; weeklyGoal?: number }
+	{ stretches: StarterStretch[]; breakSeconds?: number; sets?: number }
 > = {
 	'desk-reset': {
-		name: 'Desk reset',
 		stretches: [
 			{ name: 'Neck release', description: 'Relax your shoulders and gently look left and right.', sides: 'one', durationSeconds: 30, iconKey: 'neck-release' },
 			{ name: 'Shoulder rolls', description: 'Roll slowly backwards, then reverse direction.', sides: 'one', durationSeconds: 45, iconKey: 'shoulder-rolls' },
@@ -275,7 +242,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'morning-mobility': {
-		name: 'Morning mobility',
 		stretches: [
 			{ name: 'Cat-cow', description: 'Move slowly between a rounded and gently extended spine.', sides: 'one', durationSeconds: 60, iconKey: 'cat-cow' },
 			{ name: 'Low lunge', description: 'Keep your hips facing forward and breathe into the front of the hip.', sides: 'two', durationSeconds: 45, iconKey: 'low-lunge' },
@@ -284,7 +250,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'bedtime-wind-down': {
-		name: 'Bedtime wind-down',
 		stretches: [
 			{ name: 'Child’s pose', description: 'Let your breath slow down as your back and shoulders relax.', sides: 'one', durationSeconds: 60, iconKey: 'childs-pose' },
 			{ name: 'Seated forward fold', description: 'Keep the stretch gentle and let your neck soften.', sides: 'one', durationSeconds: 60, iconKey: 'hamstring-fold' },
@@ -293,7 +258,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'lower-body-reset': {
-		name: 'Lower-body reset',
 		stretches: [
 			{ name: 'Calf stretch', description: 'Press through the heel and keep the toes pointing ahead.', sides: 'two', durationSeconds: 45, iconKey: 'standing-calf' },
 			{ name: 'Quad stretch', description: 'Keep your knees close and hold onto a wall if needed.', sides: 'two', durationSeconds: 45, iconKey: 'quad-stretch' },
@@ -302,7 +266,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'runner-recovery': {
-		name: 'Runner’s recovery',
 		stretches: [
 			{ name: 'Standing calf stretch', description: 'Use a wall for balance and ease the heel toward the floor.', sides: 'two', durationSeconds: 45, iconKey: 'standing-calf' },
 			{ name: 'Figure-four stretch', description: 'Sit back slowly while keeping your standing knee comfortable.', sides: 'two', durationSeconds: 45, iconKey: 'pigeon-pose' },
@@ -311,7 +274,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'full-body-mobility': {
-		name: 'Full-body mobility',
 		stretches: [
 			{ name: 'Overhead reach', description: 'Reach through both hands and lengthen from your feet to your fingertips.', sides: 'one', durationSeconds: 45, iconKey: 'arm-circles' },
 			{ name: 'Thoracic rotation', description: 'Rotate from your upper back while keeping your hips steady.', sides: 'two', durationSeconds: 45, iconKey: 'thoracic-rotation' },
@@ -320,7 +282,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'posture-fix': {
-		name: 'Posture fix',
 		stretches: [
 			stock('iso-scapular-squeeze'),
 			stock('dynamic-wall-angels'),
@@ -331,7 +292,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'lower-back-relief': {
-		name: 'Lower-back relief',
 		stretches: [
 			stock('static-knees-to-chest'),
 			stock('dynamic-cat-cow', 60),
@@ -342,7 +302,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'hip-opener': {
-		name: 'Hip opener',
 		stretches: [
 			stock('mob-90-90-hip-switches'),
 			stock('yoga-lizard'),
@@ -353,7 +312,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'pre-workout-warmup': {
-		name: 'Pre-workout warm-up',
 		breakSeconds: 3,
 		stretches: [
 			stock('cardio-jumping-jacks', 30),
@@ -365,7 +323,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'core-isometrics': {
-		name: 'Core isometrics',
 		breakSeconds: 10,
 		sets: 2,
 		stretches: [
@@ -377,7 +334,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'band-isometrics': {
-		name: 'Mini-band isometrics',
 		breakSeconds: 10,
 		sets: 2,
 		stretches: [
@@ -390,7 +346,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'isometric-flexibility': {
-		name: 'Isometric flexibility',
 		stretches: [
 			stock('iso-neck-press'),
 			stock('iso-hamstring-contract-relax'),
@@ -399,7 +354,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'wrist-relief': {
-		name: 'Wrist & forearm relief',
 		stretches: [
 			stock('dynamic-forearm-rotations'),
 			stock('static-wrist-flexor'),
@@ -411,7 +365,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'typing-break': {
-		name: 'Typing break',
 		breakSeconds: 3,
 		stretches: [
 			stock('dynamic-shoulder-shrugs', 20),
@@ -423,7 +376,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'nerve-glides': {
-		name: 'Nerve glides',
 		sets: 2,
 		stretches: [
 			stock('mob-chin-tucks'),
@@ -433,7 +385,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'thoracic-outlet': {
-		name: 'Thoracic outlet relief',
 		stretches: [
 			stock('static-diaphragmatic-breathing'),
 			stock('mob-chin-tucks'),
@@ -445,7 +396,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'neck-shoulder-release': {
-		name: 'Neck & shoulder release',
 		stretches: [
 			stock('dynamic-shoulder-rolls', 30),
 			stock('static-upper-trap'),
@@ -456,7 +406,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'finger-band': {
-		name: 'Finger band workout',
 		breakSeconds: 10,
 		stretches: [
 			stock('mob-tendon-glides', 30),
@@ -472,7 +421,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'wrist-dumbbells': {
-		name: 'Wrist dumbbells',
 		breakSeconds: 0,
 		sets: 3,
 		stretches: [
@@ -486,7 +434,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'elbow-relief': {
-		name: 'Elbow relief',
 		breakSeconds: 10,
 		stretches: [
 			stock('mob-elbow-bend-turn'),
@@ -500,7 +447,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'shoulder-rehab': {
-		name: 'Shoulder & upper back',
 		breakSeconds: 10,
 		stretches: [
 			stock('mob-pendulum-swings'),
@@ -513,7 +459,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'rsi-upper-body': {
-		name: 'RSI upper-body circuit',
 		breakSeconds: 5,
 		stretches: [
 			stock('mob-chin-tucks'),
@@ -529,9 +474,7 @@ const starterDefinitions: Record<
 		]
 	},
 	'neck-shoulder-strength': {
-		name: 'Neck & shoulder strength',
 		breakSeconds: 5,
-		weeklyGoal: 5,
 		stretches: [
 			// 8 reps each keeps the whole circuit to about 3 minutes
 			stock('dynamic-band-shrugs', undefined, 8),
@@ -542,20 +485,17 @@ const starterDefinitions: Record<
 		]
 	},
 	'tennis-elbow-loading': {
-		name: 'Tennis elbow loading',
 		breakSeconds: 10,
 		sets: 3,
 		// Tyler twist 3 x 15 (see docs/research.md); the dumbbell slow lowers are in Elbow relief
 		stretches: [stock('iso-hand-wrist-extension'), stock('ecc-tyler-twist')]
 	},
 	'golfers-elbow-loading': {
-		name: 'Golfer’s elbow loading',
 		breakSeconds: 10,
 		sets: 3,
 		stretches: [stock('iso-hand-wrist-flexion'), stock('ecc-reverse-tyler-twist')]
 	},
 	'wrist-forearm-strength': {
-		name: 'Wrist & forearm strength',
 		breakSeconds: 10,
 		stretches: [
 			stock('dynamic-db-wrist-extension'),
@@ -566,7 +506,6 @@ const starterDefinitions: Record<
 	},
 	// A typical physio home programme for wrist, forearm and shoulder blade, at the doses on the sheet.
 	'physio-wrist-shoulder': {
-		name: 'Physio programme: wrist & shoulder',
 		breakSeconds: 10,
 		stretches: [
 			dose('static-wrist-flexor', { seconds: 30, sets: 3 }),
@@ -589,7 +528,6 @@ const starterDefinitions: Record<
 	},
 	// Beginner full-body loop band session: 10 reps each (per side where one-sided), then 45 s of scissor kicks.
 	'loop-band-full-body': {
-		name: 'Loop band full body',
 		breakSeconds: 10,
 		stretches: [
 			stock('loop-band-external-rotation'),
@@ -610,7 +548,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'neck-shoulder-wrist-stretch': {
-		name: 'Neck, shoulders & wrists',
 		breakSeconds: 5,
 		stretches: [
 			stock('static-chair-overhead-triceps', 15),
@@ -640,7 +577,6 @@ const starterDefinitions: Record<
 		]
 	},
 	'wrist-dumbbell-holds': {
-		name: 'Wrist dumbbell holds',
 		breakSeconds: 10,
 		sets: 2,
 		stretches: [
@@ -651,15 +587,138 @@ const starterDefinitions: Record<
 			stock('iso-db-ulnar-deviation-hold'),
 			stock('iso-db-radial-deviation-hold')
 		]
+	},
+	'pre-run-warm-up': {
+		breakSeconds: 5,
+		stretches: [
+			stock('dynamic-heel-toe-rocks', 30),
+			stock('dynamic-hip-circles', 20),
+			stock('dynamic-leg-swings', 20),
+			stock('dynamic-lateral-swings', 20),
+			{
+				...stock('dynamic-hamstring-scoops', 20),
+				description: 'Set one heel forward with toes up. Hinge at the hips and sweep both hands down past the shin, then scoop back up. Keep the same heel forward until the side cue.'
+			},
+			stock('cali-reverse-lunges', 45)
+		]
+	},
+	'runner-ankle-hip-mobility': {
+		breakSeconds: 5,
+		stretches: [
+			stock('dynamic-heel-toe-rocks', 30),
+			stock('dynamic-lying-ankle-circles', 25),
+			stock('mob-90-90-hip-switches', 45),
+			stock('dynamic-glute-bridge-pulses', 40),
+			stock('static-low-lunge', 25)
+		]
+	},
+	'full-body-stretch': {
+		breakSeconds: 5,
+		stretches: [
+			stock('static-standing-side-bend', 25),
+			stock('static-chest-opener', 30),
+			stock('static-standing-quad', 30),
+			stock('static-seated-hamstring', 30),
+			stock('static-reclined-figure-four', 30),
+			stock('static-knees-to-chest', 40)
+		]
+	},
+	'upper-body-stretch': {
+		breakSeconds: 5,
+		stretches: [
+			stock('static-chest-opener', 30),
+			stock('static-cross-body-shoulder', 30),
+			stock('static-overhead-triceps', 30),
+			stock('static-standing-side-bend', 25),
+			stock('static-puppy-pose', 40)
+		]
+	},
+	'seated-posture-break': {
+		breakSeconds: 5,
+		stretches: [
+			{ ...stock('dynamic-chair-shoulder-rolls', 30), sides: 'one' },
+			stock('mob-chin-tucks', 30),
+			stock('mob-thoracic-extension', 40),
+			stock('static-chair-overhead-reach', 35),
+			stock('static-chair-shoulder-cross', 25)
+		]
+	},
+	'wall-posture-circuit': {
+		breakSeconds: 5,
+		stretches: [
+			stock('dynamic-torso-rotations', 35),
+			stock('dynamic-forearm-wall-slides', 40),
+			stock('iso-wall-push-up-hold', 20),
+			stock('iso-scapular-squeeze', 20),
+			stock('static-wall-pec', 25)
+		]
+	},
+	'gentle-floor-yoga': {
+		breakSeconds: 8,
+		stretches: [
+			stock('dynamic-cat-cow', 45),
+			stock('yoga-childs-pose', 45),
+			stock('static-sphinx', 30),
+			stock('yoga-happy-baby', 40),
+			stock('static-reclined-twist', 30)
+		]
+	},
+	'standing-yoga-basics': {
+		breakSeconds: 8,
+		stretches: [
+			stock('static-upward-salute', 25),
+			stock('yoga-chair-pose', 20),
+			stock('yoga-warrior-two', 25),
+			stock('yoga-triangle', 25),
+			stock('yoga-tree-pose', 20)
+		]
+	},
+	'mat-pilates-foundations': {
+		breakSeconds: 8,
+		stretches: [
+			stock('static-diaphragmatic-breathing', 45),
+			stock('pilates-heel-slides'),
+			stock('pilates-tabletop-toe-taps'),
+			stock('pilates-shoulder-bridge'),
+			stock('dynamic-cat-cow', 40)
+		]
+	},
+	'mat-pilates-hips-glutes': {
+		breakSeconds: 8,
+		stretches: [
+			stock('pilates-shoulder-bridge'),
+			stock('pilates-clamshells'),
+			stock('iso-lying-side-leg-raise', 20),
+			stock('static-reclined-figure-four', 30)
+		]
+	},
+	'standing-balance-basics': {
+		breakSeconds: 5,
+		stretches: [
+			stock('dynamic-heel-toe-rocks', 30),
+			{ ...stock('dynamic-gate-openers', 40), sides: 'one' },
+			stock('yoga-tree-pose', 20),
+			stock('iso-front-leg-raise', 15)
+		]
+	},
+	'low-impact-warm-up': {
+		breakSeconds: 5,
+		stretches: [
+			stock('dynamic-torso-rotations', 40),
+			stock('dynamic-arm-circles', 35),
+			stock('dynamic-chest-flys', 35),
+			stock('cali-air-squats', 45),
+			{ ...stock('dynamic-side-lunges', 45), sides: 'one' }
+		]
 	}
 };
 
 /** Build a ready-to-play routine for people who want to start immediately. */
 export function starterRoutine(kind: StarterRoutineKind): Routine {
 	const definition = starterDefinitions[kind];
-	const routine = newRoutine(definition.name, definition.breakSeconds);
+	const { title, routineName }: StarterMetadata = starterCatalog[kind];
+	const routine = newRoutine(routineName ?? title, definition.breakSeconds);
 	if (definition.sets) routine.sets = definition.sets;
-	if (definition.weeklyGoal) routine.frequency = { per: 'week', times: definition.weeklyGoal, since: todayKey() };
 	const stretches = definition.stretches;
 
 	routine.stretches = stretches.map((stretch) => ({

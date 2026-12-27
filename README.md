@@ -67,13 +67,10 @@ A fast, phone-first, 100% offline web app for building, timing, and tracking str
 - **Optional by Design**: Pain scores, the morning check, rising-pain alerts, progress prompts and the weekly review can each be switched off in Settings → Tracking & prompts.
 
 ### 🚀 Starter Routine Presets
-Includes 6 ready-to-use stretching routines with illustrated previews:
-1. **Desk Reset** (3 min) – Neck, shoulders, wrists, and chest.
-2. **Morning Mobility** (5 min) – Cat-cow, low lunge, side bend, forward fold.
-3. **Bedtime Wind-Down** (5 min) – Child’s pose, seated fold, reclined twists, breathing.
-4. **Lower-Body Reset** (5 min) – Calves, quads, hamstrings, hip flexors.
-5. **Runner’s Recovery** (5 min) – Standing calf stretch, figure-four, hip flexor release.
-6. **Full-Body Mobility** (6 min) – Balanced full-body flow.
+
+The library includes 43 editable starters across running, stretching, posture, yoga, Pilates, balance, mobility, strength, desk breaks, and rehab & recovery. Running starters cover a pre-run warm-up, ankle and hip mobility, and Runner’s Recovery after a run. The two mat Pilates starters include guided sides and rep tempos.
+
+Browse the illustrated starters on an empty Routines page or in the New routine dialog. Search the library or combine Activity, Focus, Length, and Equipment filters. Preview the moves and total time before adding a routine.
 
 ---
 

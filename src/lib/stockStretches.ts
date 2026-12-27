@@ -560,6 +560,59 @@ export const stockStretches: StockStretch[] = [
 		iconKey: 'inchworm'
 	},
 
+	{
+		id: 'pilates-heel-slides',
+		name: 'Heel Slides',
+		type: 'dynamic',
+		position: 'floor',
+		area: 'hips',
+		description: 'Lie on your back with knees bent and feet flat. Breathe out as you slide one heel away along the mat. Keep your pelvis still and slide the same heel back as you breathe in.',
+		sides: 'two',
+		defaultSeconds: 32,
+		defaultReps: 8,
+		repSeconds: 4,
+		iconKey: 'heel-slides'
+	},
+	{
+		id: 'pilates-tabletop-toe-taps',
+		name: 'Tabletop Toe Taps',
+		type: 'dynamic',
+		position: 'floor',
+		area: 'hips',
+		description: 'Lie on your back with both knees above your hips and shins parallel to the floor. Keeping one leg still, lower the toes of the other toward the mat, then return. Tap only as low as you can without arching your back.',
+		sides: 'two',
+		defaultSeconds: 24,
+		defaultReps: 6,
+		repSeconds: 4,
+		iconKey: 'tabletop-toe-taps'
+	},
+	{
+		id: 'pilates-shoulder-bridge',
+		name: 'Shoulder Bridge',
+		type: 'dynamic',
+		position: 'floor',
+		area: 'hips',
+		description: 'Lie on your back with knees bent and feet hip-width apart. Exhale, tilt your pelvis and roll your hips up until shoulders, hips and knees form a line. Lower slowly, letting your spine settle back onto the mat.',
+		sides: 'one',
+		defaultSeconds: 40,
+		defaultReps: 8,
+		repSeconds: 5,
+		iconKey: 'bridge-pulses'
+	},
+	{
+		id: 'pilates-clamshells',
+		name: 'Clamshells',
+		type: 'dynamic',
+		position: 'floor',
+		area: 'hips',
+		description: 'Lie on your side with hips stacked, knees bent and heels together. Lift your top knee without rolling your pelvis back, then lower it with control. Keep your heels touching throughout.',
+		sides: 'two',
+		defaultSeconds: 40,
+		defaultReps: 10,
+		repSeconds: 4,
+		iconKey: 'clamshells'
+	},
+
 	/* ==========================================================================
 	   3. ISOMETRICS
 	   ========================================================================== */

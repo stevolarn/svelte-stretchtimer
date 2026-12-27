@@ -1,5 +1,6 @@
-<script lang="ts" generics="T extends { kind: StarterRoutineKind; title: string; description: string }">
-	import { recentPainAreas, routines, settings, starterRoutine, type StarterRoutineKind } from '$lib/stores.svelte';
+<script lang="ts">
+	import { recentPainAreas, routines, settings, starterRoutine } from '$lib/stores.svelte';
+	import { starterActivityLabels, starterOptions, type StarterActivity, type StarterOption } from '$lib/starterCatalog';
 	import { buildTimeline, timelineTotal } from '$lib/timeline';
 	import {
 		equipmentLabels,
@@ -14,16 +15,17 @@
 	import StarterArt from './StarterArt.svelte';
 
 	/** Ready-made routines with search and filters; picking one hands it back for preview. */
-	let { options, onpick }: { options: T[]; onpick: (option: T) => void } = $props();
+	let { onpick }: { onpick: (option: StarterOption) => void } = $props();
 
 	const info = $derived(
-		options.map((option) => {
+		starterOptions.map((option) => {
 			const r = starterRoutine(option.kind);
 			const focus = routineFocus(r);
 			const equipment = routineEquipment(r);
 			const text = [
 				option.title,
 				option.description,
+				starterActivityLabels[option.activity],
 				...r.stretches.map((s) => s.name),
 				...focus.map((f) => focusLabels[f]),
 				...equipment.map((e) => equipmentLabels[e]),
@@ -43,6 +45,7 @@
 	);
 
 	let query = $state('');
+	let activity = $state<StarterActivity | 'all'>('all');
 	let chosenFocus = $state<Focus | 'all' | 'sore'>('all');
 	let length = $state<'any' | 'short' | 'medium' | 'long'>('any');
 	let kit = $state<Equipment | 'any'>('any');
@@ -54,6 +57,7 @@
 	const focus = $derived(chosenFocus === 'sore' && soreFocus.size === 0 ? 'all' : chosenFocus);
 	const focusOptions = $derived((Object.keys(focusLabels) as Focus[]).filter((f) => info.some((i) => i.focus.includes(f))));
 	const kitOptions = $derived((Object.keys(equipmentLabels) as Equipment[]).filter((e) => e !== 'none' && info.some((i) => i.equipment.includes(e))));
+	const activityOptions = Object.entries(starterActivityLabels).sort(([, a], [, b]) => a.localeCompare(b));
 	const lengths = [
 		{ id: 'any', label: 'Any length' },
 		{ id: 'short', label: '≤ 5 min' },
@@ -66,6 +70,7 @@
 			.filter((i) => {
 				const q = query.trim().toLowerCase();
 				if (q && !q.split(/\s+/).every((w) => i.text.includes(w))) return false;
+				if (activity !== 'all' && i.option.activity !== activity) return false;
 				if (focus === 'sore' && !i.focus.some((f) => soreFocus.has(f))) return false;
 				if (focus !== 'all' && focus !== 'sore' && !i.focus.includes(focus)) return false;
 				if (length === 'short' && i.seconds > 300) return false;
@@ -77,10 +82,11 @@
 			})
 			.toSorted((a, b) => (sort === 'shortest' ? a.seconds - b.seconds : sort === 'longest' ? b.seconds - a.seconds : 0))
 	);
-	const filtered = $derived(query.trim() !== '' || focus !== 'all' || length !== 'any' || kit !== 'any');
+	const filtered = $derived(query.trim() !== '' || activity !== 'all' || focus !== 'all' || length !== 'any' || kit !== 'any');
 
 	function clear(): void {
 		query = '';
+		activity = 'all';
 		chosenFocus = 'all';
 		length = 'any';
 		kit = 'any';
@@ -96,6 +102,12 @@
 	</div>
 	{#if showFilters}
 		<div class="starter-selects">
+			<label>Activity
+				<select bind:value={activity}>
+					<option value="all">All activities</option>
+					{#each activityOptions as [id, label] (id)}<option value={id}>{label}</option>{/each}
+				</select>
+			</label>
 			<label>Focus
 				<select bind:value={chosenFocus}>
 					<option value="all">All areas</option>

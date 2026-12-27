@@ -750,6 +750,45 @@ export const poses: Record<string, PoseDef> = {
 		glow: ['pelvis'],
 		arrows: [{ at: 'pelvis', d: 'M0 8v-8' }]
 	},
+	'heel-slides': {
+		view: 'three-quarter',
+		illustratedSide: 'right',
+		frames: [
+			{ ...SUPINE, thigh: 138, shin: 22, foot: 112, farThigh: 138, farShin: 22, farFoot: 112 },
+			{ thigh: 90, shin: 82, foot: 175 }
+		],
+		mat: true,
+		anchor: 'pelvis',
+		dur: 4,
+		glow: ['pelvis'],
+		arrows: [{ at: 'foot', d: 'M-4 6h8' }]
+	},
+	'tabletop-toe-taps': {
+		view: 'three-quarter',
+		illustratedSide: 'right',
+		frames: [
+			{ ...SUPINE, thigh: 180, shin: 90, foot: 145, farThigh: 180, farShin: 90, farFoot: 145 },
+			{ thigh: 130, shin: 40, foot: 8 }
+		],
+		mat: true,
+		anchor: 'pelvis',
+		dur: 4,
+		glow: ['pelvis'],
+		arrows: [{ at: 'foot', d: 'M0 -10v7' }]
+	},
+	'clamshells': {
+		view: 'three-quarter',
+		illustratedSide: 'right',
+		frames: [
+			{ ...SUPINE, torso: 92, head: 95, arm: 90, forearm: 86, farArm: 90, farForearm: 90, thigh: -125, shin: -32, foot: -92, farThigh: -125, farShin: -32, farFoot: -92 },
+			{ thigh: -141, shin: -37, len: { thigh: 0.94, shin: 1.12 } }
+		],
+		mat: true,
+		anchor: 'pelvis',
+		dur: 4,
+		glow: ['pelvis'],
+		arrows: [{ at: 'knee', d: 'M0 8v-8' }]
+	},
 	'single-leg-bridge': {
 		frames: [
 			{ ...SUPINE, torso: -66, head: -80, arm: 90, forearm: 90, farArm: 88, farForearm: 88, thigh: 122, shin: 122, foot: 212, farThigh: 122, farShin: 2, farFoot: 92 },

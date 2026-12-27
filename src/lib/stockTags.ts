@@ -41,6 +41,10 @@ const focusRules: Array<[Focus, RegExp]> = [
 
 /** Movements whose names don't say what they work. */
 const focusOverrides: Record<string, Focus[]> = {
+	'pilates-heel-slides': ['core', 'hips'],
+	'pilates-tabletop-toe-taps': ['core', 'hips'],
+	'pilates-shoulder-bridge': ['hips', 'core'],
+	'pilates-clamshells': ['hips'],
 	'dynamic-controlled-butt-kicks': ['legs'],
 	'dynamic-side-bend': ['back', 'core'],
 	'dynamic-gate-openers': ['hips'],

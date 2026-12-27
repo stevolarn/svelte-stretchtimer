@@ -13,8 +13,7 @@
 		routines,
 		sessions,
 		settings,
-		starterRoutine,
-		type StarterRoutineKind
+		starterRoutine
 	} from '$lib/stores.svelte';
 	import { buildTimeline, timelineTotal } from '$lib/timeline';
 	import { onMount } from 'svelte';
@@ -27,6 +26,7 @@
 	import { lastPlayedAt } from '$lib/sessions';
 	import { type Routine, type Stretch } from '$lib/types';
 	import StarterList from '$lib/components/StarterList.svelte';
+	import type { StarterOption } from '$lib/starterCatalog';
 	import RoutineWizard from '$lib/components/RoutineWizard.svelte';
 	import { painAreaFocus, routineFocus } from '$lib/stockTags';
 	import Modal from '$lib/components/Modal.svelte';
@@ -35,46 +35,6 @@
 	import { showToast } from '$lib/toast.svelte';
 	import { routineToMarkdown } from '$lib/markdown';
 	import { shareTextFile, slugify } from '$lib/backup';
-
-	const starterOptions: Array<{ kind: StarterRoutineKind; title: string; description: string }> = [
-		{ kind: 'desk-reset', title: 'Desk reset', description: 'Neck, shoulders and wrists' },
-		{ kind: 'typing-break', title: 'Typing break', description: 'A quick reset between keyboard sessions' },
-		{ kind: 'rsi-upper-body', title: 'RSI circuit', description: 'Neck to fingertips in one go' },
-		{ kind: 'elbow-relief', title: 'Elbow relief', description: 'Tennis and golfer’s elbow rehab' },
-		{ kind: 'tennis-elbow-loading', title: 'Tennis elbow loading', description: 'A wrist hold, then 3 × 15 Tyler twists. Loading is the core treatment' },
-		{ kind: 'golfers-elbow-loading', title: 'Golfer’s elbow loading', description: 'A wrist hold, then 3 × 15 reverse Tyler twists. Loading is the core treatment' },
-		{ kind: 'neck-shoulder-wrist-stretch', title: 'Neck, shoulders & wrists', description: '24 short stretches, 15 seconds each: neck, shoulders, chest and wrists, standing or on a chair' },
-		{ kind: 'loop-band-full-body', title: 'Loop band full body', description: '15 beginner moves with a loop band: arms, legs, glutes and core, 10 reps each' },
-		{ kind: 'physio-wrist-shoulder', title: 'Physio programme', description: '16 moves for wrist, forearm and shoulder blades, 2–3 sets each' },
-		{ kind: 'shoulder-rehab', title: 'Shoulder & upper back', description: 'Rotator cuff and posture work' },
-		{ kind: 'neck-shoulder-strength', title: 'Neck & shoulder strength', description: 'About 3 minutes with a light band, most days. The kind of dose that helped office neck pain in trials' },
-		{ kind: 'wrist-relief', title: 'Wrist & forearm', description: 'For RSI-prone hands and forearms' },
-		{ kind: 'thoracic-outlet', title: 'Thoracic outlet', description: 'Open the neck, chest and collarbone' },
-		{ kind: 'finger-band', title: 'Finger band', description: 'Extensor band: reps, holds and slow lowers' },
-		{ kind: 'wrist-dumbbells', title: 'Wrist dumbbells', description: 'Six wrist movements, three rounds' },
-		{ kind: 'wrist-forearm-strength', title: 'Wrist & forearm strength', description: 'Light dumbbell reps for extension, flexion and rotation, one round' },
-		{ kind: 'wrist-dumbbell-holds', title: 'Dumbbell holds', description: 'Isometric holds for all six directions' },
-		{ kind: 'nerve-glides', title: 'Nerve glides', description: 'Gentle arm nerve flossing, two rounds' },
-		{ kind: 'neck-shoulder-release', title: 'Neck & shoulders', description: 'Ease tension from desk work' },
-		{ kind: 'morning-mobility', title: 'Morning mobility', description: 'Wake up your whole body' },
-		{ kind: 'bedtime-wind-down', title: 'Bedtime wind-down', description: 'Slow, gentle evening movement' },
-		{ kind: 'lower-body-reset', title: 'Lower-body reset', description: 'Hips, legs and calves' },
-		{ kind: 'runner-recovery', title: 'Runner’s recovery', description: 'Easy post-run release' },
-		{ kind: 'full-body-mobility', title: 'Full-body mobility', description: 'A balanced daily flow' },
-		{ kind: 'posture-fix', title: 'Posture fix', description: 'Upper back, chest and neck' },
-		{ kind: 'lower-back-relief', title: 'Lower-back relief', description: 'Gentle floor release for the spine' },
-		{ kind: 'hip-opener', title: 'Hip opener', description: 'Deep work for tight hips' },
-		{ kind: 'pre-workout-warmup', title: 'Pre-workout warm-up', description: 'Raise heart rate and loosen up' },
-		{ kind: 'core-isometrics', title: 'Core isometrics', description: 'Two rounds of core holds' },
-		{ kind: 'band-isometrics', title: 'Mini-band isometrics', description: 'Arms and shoulders with a loop band' },
-		{ kind: 'isometric-flexibility', title: 'Isometric flexibility', description: 'Contract-relax to gain range' }
-	];
-
-	/** Rounded minutes for a starter, computed from its actual timeline. */
-	function starterDuration(kind: StarterRoutineKind): string {
-		const seconds = timelineTotal(buildTimeline(starterRoutine(kind), settings));
-		return `${Math.max(1, Math.round(seconds / 60))} min`;
-	}
 
 	let showNewModal = $state(false);
 	let showWizard = $state(false);
@@ -159,10 +119,10 @@
 	);
 
 	/** Starter being looked at before adding; built once so its stretches keep stable ids. */
-	let preview = $state<{ option: (typeof starterOptions)[number]; routine: Routine } | null>(null);
+	let preview = $state<{ option: StarterOption; routine: Routine } | null>(null);
 	let previewStretch = $state<Stretch | null>(null);
 
-	function previewTemplate(option: (typeof starterOptions)[number]): void {
+	function previewTemplate(option: StarterOption): void {
 		preview = { option, routine: starterRoutine(option.kind) };
 	}
 
@@ -316,7 +276,7 @@
 		<button class="btn new-blank-button" onclick={createRoutine}>＋ Blank routine</button>
 		<button class="btn ghost new-blank-button" onclick={openImport}>⤓ Import from Markdown</button>
 		<div class="section-label">Starter routines</div>
-		<StarterList options={starterOptions} onpick={previewTemplate} />
+		<StarterList onpick={previewTemplate} />
 	</section>
 {:else if visibleRoutines.length === 0}
 	<div class="card">
@@ -421,18 +381,20 @@
 {#if showWizard}
 	<RoutineWizard onclose={() => (showWizard = false)} onsave={wizardSaved} />
 {/if}
-{#if showNewModal && !preview}
-	<Modal title="New routine" subtitle="Start blank or from a ready-made flow" onclose={() => (showNewModal = false)}>
-		<button class="btn primary new-blank-button" onclick={openWizard} style="margin-top: 0">✨ Build a routine for me</button>
-		<button class="btn new-blank-button" onclick={createRoutine}>＋ Blank routine</button>
-		<button class="btn ghost new-blank-button" onclick={openImport}>⤓ Import from Markdown</button>
-		<div class="section-label">Starter routines</div>
-		<StarterList options={starterOptions} onpick={previewTemplate} />
-	</Modal>
+{#if showNewModal}
+	<div hidden={!!preview} inert={!!preview}>
+		<Modal title="New routine" subtitle="Start blank or from a ready-made flow" onclose={() => (showNewModal = false)}>
+			<button class="btn primary new-blank-button" onclick={openWizard} style="margin-top: 0">✨ Build a routine for me</button>
+			<button class="btn new-blank-button" onclick={createRoutine}>＋ Blank routine</button>
+			<button class="btn ghost new-blank-button" onclick={openImport}>⤓ Import from Markdown</button>
+			<div class="section-label">Starter routines</div>
+			<StarterList onpick={previewTemplate} />
+		</Modal>
+	</div>
 {/if}
 {#if preview}
 	{@const pr = preview.routine}
-	<Modal title={preview.option.title} subtitle={`${starterDuration(preview.option.kind)} · ${pr.stretches.length} stretch${pr.stretches.length === 1 ? '' : 'es'}`} onclose={() => (preview = null)}>
+	<Modal title={preview.option.title} subtitle={`${Math.max(1, Math.round(timelineTotal(buildTimeline(pr, settings)) / 60))} min · ${pr.stretches.length} stretch${pr.stretches.length === 1 ? '' : 'es'}`} onclose={() => (preview = null)}>
 		<p class="muted small" style="margin: 0 0 0.75rem">{preview.option.description}</p>
 		<div class="starter-muscles">
 			<span class="muted small">Muscles worked</span>

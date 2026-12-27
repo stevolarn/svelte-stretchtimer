@@ -71,6 +71,10 @@ export const stockMuscles: Record<string, Muscle[]> = {
 	'dynamic-wide-toe-touches': ['hamstrings', 'adductors', 'lower-back'],
 	'dynamic-wide-trunk-circles': ['obliques', 'lower-back', 'abs'],
 	'dynamic-zombie-walks': ['hamstrings', 'hip-flexors', 'glutes'],
+	'pilates-heel-slides': ['abs', 'hip-flexors', 'hamstrings'],
+	'pilates-tabletop-toe-taps': ['abs', 'hip-flexors'],
+	'pilates-shoulder-bridge': ['glutes', 'hamstrings', 'abs'],
+	'pilates-clamshells': ['outer-hips', 'glutes'],
 	// 3. Isometrics
 	'iso-wall-sit': ['quads', 'glutes'],
 	'iso-plank': ['abs', 'front-shoulders', 'lower-back'],

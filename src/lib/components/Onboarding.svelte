@@ -8,9 +8,9 @@
 		settings,
 		starterRoutine,
 		startRehab,
-		updateSettings,
-		type StarterRoutineKind
+		updateSettings
 	} from '$lib/stores.svelte';
+	import { starterCatalog, type StarterMetadata, type StarterRoutineKind } from '$lib/starterCatalog';
 	import { REHAB_AREAS, areasForPain } from '$lib/rehab';
 	import { buildTimeline, timelineTotal } from '$lib/timeline';
 	import { todayKey } from '$lib/time';
@@ -59,35 +59,6 @@
 		...PAIN_AREAS,
 		{ id: 'general', label: 'General prevention' }
 	];
-
-	const starterCopy: Partial<Record<StarterRoutineKind, { title: string; description: string }>> = {
-		'wrist-relief': { title: 'Wrist & forearm', description: 'Gentle moves for RSI-prone hands' },
-		'wrist-forearm-strength': { title: 'Wrist & forearm strength', description: 'Light dumbbell reps, one round' },
-		'typing-break': { title: 'Typing break', description: 'A quick reset between keyboard sessions' },
-		'finger-band': { title: 'Finger band', description: 'Extensor band: reps, holds and slow lowers' },
-		'tennis-elbow-loading': { title: 'Tennis elbow loading', description: 'For outer elbow pain. A wrist hold, then Tyler twists' },
-		'golfers-elbow-loading': { title: 'Golfer’s elbow loading', description: 'For inner elbow pain. A wrist hold, then reverse Tyler twists' },
-		'elbow-relief': { title: 'Elbow relief', description: 'Tennis and golfer’s elbow rehab' },
-		'neck-shoulder-strength': { title: 'Neck & shoulder strength', description: 'A few minutes with a light band' },
-		'neck-shoulder-release': { title: 'Neck & shoulders', description: 'Ease tension from desk work' },
-		'shoulder-rehab': { title: 'Shoulder & upper back', description: 'Rotator cuff and posture work' },
-		'posture-fix': { title: 'Posture fix', description: 'Upper back, chest and neck' },
-		'desk-reset': { title: 'Desk reset', description: 'Neck, shoulders and wrists' },
-		'rsi-upper-body': { title: 'RSI circuit', description: 'Neck to fingertips in one go' },
-		'thoracic-outlet': { title: 'Thoracic outlet', description: 'Open the neck, chest and collarbone' },
-		'lower-back-relief': { title: 'Lower-back relief', description: 'Gentle floor release for the spine' },
-		'core-isometrics': { title: 'Core isometrics', description: 'Two rounds of core holds' },
-		'hip-opener': { title: 'Hip opener', description: 'Deep work for tight hips' },
-		'lower-body-reset': { title: 'Lower-body reset', description: 'Hips, legs and calves' },
-		'runner-recovery': { title: 'Runner’s recovery', description: 'Easy post-run release' },
-		'morning-mobility': { title: 'Morning mobility', description: 'Spine, hips and hamstrings to start the day' },
-		'full-body-mobility': { title: 'Full-body mobility', description: 'Head to toe in one easy flow' },
-		'bedtime-wind-down': { title: 'Bedtime wind-down', description: 'Slow floor stretches before sleep' },
-		'isometric-flexibility': { title: 'Isometric flexibility', description: 'Contract, then relax deeper into each stretch' },
-		'band-isometrics': { title: 'Mini-band isometrics', description: 'Shoulder and arm holds with a light band' },
-		'loop-band-full-body': { title: 'Loop band full body', description: 'Beginner band reps for arms, chest and legs' },
-		'pre-workout-warmup': { title: 'Pre-workout warm-up', description: 'Get warm before training' }
-	};
 
 	const recommendations: Record<Area, StarterRoutineKind[]> = {
 		'wrist-hand': ['wrist-relief', 'wrist-forearm-strength', 'typing-break'],
@@ -163,7 +134,12 @@
 	const rehabReady = $derived(goal === 'recovery' && rehabOn && rehabAreas.length > 0);
 
 	function titleOf(kind: StarterRoutineKind): string {
-		return starterCopy[kind]?.title ?? kind;
+		return starterCatalog[kind].title;
+	}
+
+	function descriptionOf(kind: StarterRoutineKind): string {
+		const starter: StarterMetadata = starterCatalog[kind];
+		return starter.onboardingDescription ?? starter.description;
 	}
 
 	function toggleArea(id: Area): void {
@@ -330,7 +306,7 @@
 						<span class="box" aria-hidden="true">{on ? '✓' : ''}</span>
 						<span class="row-copy">
 							<strong>{titleOf(kind)}</strong>
-							<span class="muted small">{starterCopy[kind]?.description ?? ''}</span>
+							<span class="muted small">{descriptionOf(kind)}</span>
 						</span>
 						<span class="mins">{minutes[kind] ?? 1} min</span>
 					</button>

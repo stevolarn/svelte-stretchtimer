@@ -1,11 +1,12 @@
 <script lang="ts">
+	import type { StarterRoutineKind } from '$lib/starterCatalog';
 	import { renderPose } from '$lib/illustrations/figure';
 	import { poses } from '$lib/illustrations/poses';
 
-	let { kind }: { kind: string } = $props();
+	let { kind }: { kind: StarterRoutineKind } = $props();
 
 	/** Each starter gets the logo treatment: a warm gradient tile, the stopwatch ring and a white figure. */
-	const looks: Record<string, { from: string; to: string; pose: string }> = {
+	const looks: Record<StarterRoutineKind, { from: string; to: string; pose: string }> = {
 		'desk-reset': { from: '#ff8a66', to: '#e5484d', pose: 'neck-release' },
 		'typing-break': { from: '#5fd3a0', to: '#1f9468', pose: 'wrist-flexor' },
 		'wrist-relief': { from: '#f7c35f', to: '#dc7f1c', pose: 'prayer-stretch' },
@@ -36,12 +37,24 @@
 		'wrist-forearm-strength': { from: '#9aa8ff', to: '#5a4fc9', pose: 'db-forearm-rotation' },
 		'neck-shoulder-wrist-stretch': { from: '#9fd8ff', to: '#4a7fd9', pose: 'cactus-arms' },
 		'loop-band-full-body': { from: '#ffd36e', to: '#d9822b', pose: 'squat' },
-		'physio-wrist-shoulder': { from: '#7fd8c3', to: '#2c8a7a', pose: 'wall-pec' }
+		'physio-wrist-shoulder': { from: '#7fd8c3', to: '#2c8a7a', pose: 'wall-pec' },
+		'pre-run-warm-up': { from: '#ffad69', to: '#d75a32', pose: 'leg-swings' },
+		'runner-ankle-hip-mobility': { from: '#75c7ec', to: '#3565a0', pose: 'lying-ankle-circles' },
+		'full-body-stretch': { from: '#ff9abc', to: '#c54c79', pose: 'reclined-figure-four' },
+		'upper-body-stretch': { from: '#74d2c6', to: '#217f85', pose: 'overhead-triceps' },
+		'seated-posture-break': { from: '#f6ca70', to: '#b9752c', pose: 'chair-overhead-reach' },
+		'wall-posture-circuit': { from: '#99b2f4', to: '#5558ac', pose: 'wall-slide' },
+		'gentle-floor-yoga': { from: '#a9a6ed', to: '#6550b8', pose: 'sphinx' },
+		'standing-yoga-basics': { from: '#ed9db6', to: '#a44376', pose: 'warrior-two' },
+		'mat-pilates-foundations': { from: '#78c8da', to: '#2a749e', pose: 'tabletop-toe-taps' },
+		'mat-pilates-hips-glutes': { from: '#bd9aec', to: '#7949a8', pose: 'clamshells' },
+		'standing-balance-basics': { from: '#9bce89', to: '#447e50', pose: 'tree-pose' },
+		'low-impact-warm-up': { from: '#f6b27b', to: '#c06b38', pose: 'squat' }
 	};
 
 	const uid = $props.id();
-	const look = $derived(looks[kind] ?? looks['desk-reset']);
-	const pose = $derived(renderPose(poses[look.pose] ?? poses.stretch));
+	const look = $derived(looks[kind]);
+	const pose = $derived(renderPose(poses[look.pose]));
 	/** Static frame only; glows and motion arrows belong to the full illustrations. */
 	const layers = $derived(pose.layers.filter((l) => !('cls' in l && l.cls)));
 	const frame = <T,>(values: T[]): T => values[Math.min(pose.still, values.length - 1)];
