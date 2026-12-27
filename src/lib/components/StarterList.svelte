@@ -80,7 +80,7 @@
 				if (kit !== 'any' && kit !== 'none' && !i.equipment.includes(kit)) return false;
 				return true;
 			})
-			.toSorted((a, b) => (sort === 'shortest' ? a.seconds - b.seconds : sort === 'longest' ? b.seconds - a.seconds : 0))
+			.sort((a, b) => (sort === 'shortest' ? a.seconds - b.seconds : sort === 'longest' ? b.seconds - a.seconds : 0))
 	);
 	const filtered = $derived(query.trim() !== '' || activity !== 'all' || focus !== 'all' || length !== 'any' || kit !== 'any');
 

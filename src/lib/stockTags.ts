@@ -261,7 +261,7 @@ export function stretchEquipment(s: Pick<Stretch, 'name' | 'iconKey'>): Equipmen
 export function routineFocus(r: Pick<Routine, 'stretches'>): Focus[] {
 	const counts = new Map<Focus, number>();
 	for (const s of r.stretches) for (const f of stretchFocus(s)) counts.set(f, (counts.get(f) ?? 0) + 1);
-	return [...counts].toSorted((a, b) => b[1] - a[1]).map(([f]) => f);
+	return [...counts].sort((a, b) => b[1] - a[1]).map(([f]) => f);
 }
 
 /** Kit a routine needs beyond the floor. */

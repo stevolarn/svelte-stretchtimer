@@ -101,7 +101,7 @@
 			.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
 			.filter(matchesShow)
 			.filter((r) => muscle === 'all' || routineMuscles(r).some((x) => x.muscle === muscle))
-			.toSorted((a, b) => {
+			.sort((a, b) => {
 				if (sort === 'name') return a.name.localeCompare(b.name);
 				if (sort === 'duration') return timelineTotal(buildTimeline(b, settings)) - timelineTotal(buildTimeline(a, settings));
 				if (sort === 'schedule') {

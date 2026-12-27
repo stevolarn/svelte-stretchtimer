@@ -84,7 +84,7 @@ export function scheduledOn(routines: Routine[], key: string): ScheduledItem[] {
 			const s = r.schedule as RoutineSchedule;
 			return { routine: r, target: dailyTarget(s), done: playsOn(r, key), times: s.times };
 		})
-		.toSorted((a, b) => (a.times[0] ?? '99').localeCompare(b.times[0] ?? '99'));
+		.sort((a, b) => (a.times[0] ?? '99').localeCompare(b.times[0] ?? '99'));
 }
 
 export interface DueItem {
@@ -137,7 +137,7 @@ export function dueToday(routines: Routine[], now: Date = new Date()): DueItem[]
 		}
 	}
 	const rank = { due: 0, anytime: 1, later: 2 };
-	return items.toSorted((a, b) => rank[a.state] - rank[b.state] || (a.time ?? '').localeCompare(b.time ?? ''));
+	return items.sort((a, b) => rank[a.state] - rank[b.state] || (a.time ?? '').localeCompare(b.time ?? ''));
 }
 
 /** Evenly spread times between 9am and 5pm, used when migrating 'N× a day' goals. */
@@ -205,7 +205,7 @@ export function nextDueIn(r: Routine, now: Date = new Date()): number {
 			if (!s.days.includes(weekdayOf(key))) continue;
 			const done = d === 0 ? playsOn(r, key) : 0;
 			if (done >= dailyTarget(s)) continue;
-			const time = s.times.toSorted()[done];
+			const time = [...s.times].sort()[done];
 			const [h, m] = time ? time.split(':').map(Number) : [23, 59];
 			return d * 1440 + h * 60 + m;
 		}

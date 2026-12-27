@@ -87,5 +87,5 @@ export function routineMuscles(r: Pick<Routine, 'stretches'>): Array<{ muscle: M
 	for (const s of r.stretches) for (const m of new Set(musclesFor(s))) counts.set(m, (counts.get(m) ?? 0) + 1);
 	return [...counts]
 		.map(([muscle, count]) => ({ muscle, count }))
-		.toSorted((a, b) => b.count - a.count || muscleList.indexOf(a.muscle) - muscleList.indexOf(b.muscle));
+		.sort((a, b) => b.count - a.count || muscleList.indexOf(a.muscle) - muscleList.indexOf(b.muscle));
 }
