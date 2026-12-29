@@ -67,10 +67,7 @@
 		return `${Math.max(1, Math.round(timelineTotal(buildTimeline(r, settings)) / 60))} min`;
 	}
 
-	const streakNow = $derived(currentStreak(streak));
 	const fixers = $derived(fixersAvailable(streak));
-	const gap = $derived(repairGap(streak));
-	const canRepair = $derived(gap.length > 0 && fixers >= gap.length);
 	/* ------------------------- weekly plan ------------------------- */
 
 	/** Plan rows run Monday to Sunday; values index Date.getDay(). */
@@ -81,7 +78,10 @@
 	/** Ticks each minute so timed slots move from "At 2:00 pm" to "Due 2:00 pm". */
 	let now = $state(new Date());
 	const todayStr = $derived(todayKey(now));
+	const streakNow = $derived(currentStreak(streak, todayStr));
 	const doneToday = $derived(streak.completedDates.includes(todayStr));
+	const gap = $derived(repairGap(streak, todayStr));
+	const canRepair = $derived(gap.length > 0 && fixers >= gap.length);
 	const todayIndex = $derived(now.getDay());
 	onMount(() => {
 		const timer = setInterval(() => (now = new Date()), 60_000);
@@ -457,7 +457,9 @@
 
 <div class="home-streak">
 	<a class="home-streak-link" href="/stats">
-		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
+		{#if streakNow > 0}
+			<svg class="streak-flame" class:fading={!doneToday} width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
+		{/if}
 		<strong>{streakNow > 0 ? `${streakNow} day streak` : 'No streak yet'}</strong>
 		<span class="muted small">{practised}/30 days active</span>
 	</a>
@@ -953,6 +955,15 @@
 	.home-streak-link strong {
 		font-size: 0.875rem;
 		font-weight: 600;
+	}
+	.streak-flame {
+		color: var(--pending);
+		fill: currentColor;
+	}
+	.streak-flame.fading {
+		color: var(--muted);
+		fill: none;
+		transform: scale(0.75);
 	}
 	.home-streak .btn { min-height: 44px; }
 	.home-recovery {

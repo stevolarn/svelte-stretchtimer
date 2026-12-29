@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import {
 		applyFixer,
 		functionChecks,
@@ -23,8 +24,12 @@
 	const WEEKS = 6;
 	const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-	const today = $derived(todayKey());
-	const now = $derived(currentStreak(streak));
+	let today = $state(todayKey());
+	onMount(() => {
+		const timer = setInterval(() => (today = todayKey()), 60_000);
+		return () => clearInterval(timer);
+	});
+	const now = $derived(currentStreak(streak, today));
 	const best = $derived(longestStreak(streak));
 	const totalDays = $derived(streak.completedDates.length);
 	/** Unlike the streak, this doesn't reset after one miss — closer to how habits actually form. */
@@ -42,7 +47,7 @@
 	const habitPct = $derived(Math.min(100, Math.round((habitDays / HABIT_DAYS) * 100)));
 	const fixers = $derived(fixersAvailable(streak));
 	const toNext = $derived(fixerProgress(streak));
-	const gap = $derived(repairGap(streak));
+	const gap = $derived(repairGap(streak, today));
 	const canRepair = $derived(gap.length > 0 && fixers >= gap.length);
 
 	/* ------------------------------ pain trend ------------------------------ */
@@ -143,8 +148,10 @@
 
 <h1 class="page-title">Streak</h1>
 
-<section class="card hero" class:cold={now === 0}>
-	<div class="hero-flame" aria-hidden="true">🔥</div>
+<section class="card hero">
+	{#if now > 0}
+		<div class="hero-flame" class:fading={!doneToday} aria-hidden="true">🔥</div>
+	{/if}
 	<div role="img" aria-label={`${now} day streak`}>
 		<div class="hero-num" aria-hidden="true">{now}</div>
 		<div class="hero-label" aria-hidden="true">day streak</div>
@@ -588,9 +595,10 @@
 		font-size: 2.6rem;
 		line-height: 1;
 	}
-	.cold .hero-flame {
-		filter: grayscale(1);
-		opacity: 0.45;
+	.hero-flame.fading {
+		filter: saturate(0.65);
+		opacity: 0.55;
+		transform: scale(0.7);
 	}
 	.hero-num {
 		font-size: 4rem;
