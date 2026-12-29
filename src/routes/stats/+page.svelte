@@ -148,17 +148,19 @@
 		<div class="hero-num" aria-hidden="true">{now}</div>
 		<div class="hero-label" aria-hidden="true">day streak</div>
 	</div>
-	<p class="hero-sub">
-		{#if doneToday}
-			<span class="ok">✓ Done today</span> — see you tomorrow
-		{:else if now > 0}
-			Stretch today to keep it going
-		{:else if gap.length > 0}
-			One missed day doesn’t undo a habit — repair it below, or just pick it up today
-		{:else}
-			Finish any routine to start a streak
-		{/if}
+	<p class="today-status" class:complete={doneToday} role="status">
+		<span aria-hidden="true">{doneToday ? '✓' : '○'}</span>
+		Today · {doneToday ? 'Stretch complete' : 'No stretch logged yet'}
 	</p>
+	{#if !doneToday && now === 0}
+		<p class="hero-sub">
+			{#if gap.length > 0}
+				One missed day doesn’t undo a habit — repair it below, or just pick it up today
+			{:else}
+				Finish any routine to start a streak
+			{/if}
+		</p>
+	{/if}
 	<div class="hero-stats">
 		<div role="img" aria-label={`Best streak: ${best}`}><strong aria-hidden="true">{best}</strong><span aria-hidden="true">best streak</span></div>
 		<div role="img" aria-label={`Days stretched in the last 30: ${practised}`}><strong aria-hidden="true">{practised}/30</strong><span aria-hidden="true">last 30 days</span></div>
@@ -232,7 +234,8 @@
 				class:today={d.isToday}
 				class:future={d.future}
 				title={formatDay(d.key)}
-				aria-label={`${formatDay(d.key)}${d.done ? ', stretched' : d.missed ? ', missed' : ''}`}
+				aria-current={d.isToday ? 'date' : undefined}
+				aria-label={`${formatDay(d.key)}${d.done ? ', stretched' : d.isToday ? ', no stretch logged yet' : d.missed ? ', missed' : ''}`}
 				role="listitem"
 			>
 				{d.day}
@@ -604,13 +607,22 @@
 		text-transform: uppercase;
 		color: var(--muted);
 	}
-	.hero-sub {
+	.today-status {
+		--status-color: var(--pending);
+		display: inline-block;
 		margin: 0.7rem 0 0;
-		color: var(--muted);
-	}
-	.hero-sub .ok {
-		color: var(--ok);
+		padding: 0.3rem 0.75rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--status-color) 12%, transparent);
+		color: var(--status-color);
 		font-weight: 700;
+	}
+	.today-status.complete {
+		--status-color: var(--accent);
+	}
+	.hero-sub {
+		margin: 0.5rem 0 0;
+		color: var(--muted);
 	}
 	.hero-stats {
 		display: grid;
@@ -804,9 +816,11 @@
 	}
 	.cal-day.today:not(.done) {
 		background: transparent;
-		box-shadow: inset 0 0 0 2px var(--text);
 		color: var(--text);
 		font-weight: 700;
+	}
+	.cal-day.today {
+		outline: 2px solid var(--text);
 	}
 	.cal-day.future {
 		background: transparent;

@@ -11,6 +11,7 @@
 	--ring-bg: #e3e3dc;
 	--danger: #c0393d;
 	--ok: #2f9e63;
+	--pending: #805000;
 	--shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 	--shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.16);
 	color-scheme: light;
@@ -29,6 +30,7 @@ html.dark {
 	--ring-bg: #2b3934;
 	--danger: #ff8282;
 	--ok: #4cc38a;
+	--pending: #f4c478;
 	--shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 	--shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.5);
 	color-scheme: dark;
