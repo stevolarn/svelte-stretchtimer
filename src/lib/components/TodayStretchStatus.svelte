@@ -1,10 +1,10 @@
 <script lang="ts">
-	let { complete, showToday = true }: { complete: boolean; showToday?: boolean } = $props();
+	let { complete }: { complete: boolean } = $props();
 </script>
 
 <p class="today-status" class:complete role="status">
 	<span aria-hidden="true">{complete ? '✓' : '○'}</span>
-	{showToday ? 'Today · ' : ''}{complete ? 'Stretch complete' : 'No stretch logged yet'}
+	Today · {complete ? 'Stretch complete' : 'No stretch logged yet'}
 </p>
 
 <style>

@@ -52,7 +52,6 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import Onboarding from '$lib/components/Onboarding.svelte';
 	import RehabCard from '$lib/components/RehabCard.svelte';
-	import TodayStretchStatus from '$lib/components/TodayStretchStatus.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
 	// First run only, decided once so the last step stays open after its routines are added.
@@ -380,9 +379,6 @@
 		<h1 id="today-title">Today</h1>
 		<span class="muted small">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</span>
 	</div>
-	<div class="today-practice">
-		<TodayStretchStatus complete={doneToday} showToday={false} />
-	</div>
 	{#if due.length > 0}
 		<ul class="today-routines" aria-label="Today's outstanding routines">
 			{#each due as item, i (item.routine.id)}
@@ -458,9 +454,10 @@
 <div class="home-streak">
 	<a class="home-streak-link" href="/stats">
 		{#if streakNow > 0}
-			<svg class="streak-flame" class:fading={!doneToday} width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
+			<span class="streak-flame" class:lit={doneToday} aria-hidden="true">🔥</span>
 		{/if}
 		<strong>{streakNow > 0 ? `${streakNow} day streak` : 'No streak yet'}</strong>
+		<span class="sr-only">{doneToday ? 'Stretch complete today' : 'No stretch logged today'}</span>
 		<span class="muted small">{practised}/30 days active</span>
 	</a>
 	{#if canRepair}
@@ -850,9 +847,6 @@
 	.today-heading h1 {
 		font-size: 1.45rem;
 	}
-	.today-practice {
-		margin-bottom: 0.65rem;
-	}
 	.today-routines {
 		padding: 0;
 		margin: 0;
@@ -956,13 +950,10 @@
 		font-size: 0.875rem;
 		font-weight: 600;
 	}
-	.streak-flame {
-		color: var(--pending);
-		fill: currentColor;
+	.home-streak-link .streak-flame {
+		font-size: 1.2rem;
 	}
-	.streak-flame.fading {
-		color: var(--muted);
-		fill: none;
+	.home-streak-link .streak-flame:not(.lit) {
 		transform: scale(0.75);
 	}
 	.home-streak .btn { min-height: 44px; }
