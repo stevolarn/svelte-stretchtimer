@@ -17,6 +17,7 @@
 	import { entryAreaScore } from '$lib/painSpots';
 	import { causeEffects, helpedEffects, loadHistories, practiceEffect } from '$lib/insights';
 	import PainNow from '$lib/components/PainNow.svelte';
+	import TodayStretchStatus from '$lib/components/TodayStretchStatus.svelte';
 	import WarningSigns from '$lib/components/WarningSigns.svelte';
 
 	const WEEKS = 6;
@@ -148,10 +149,9 @@
 		<div class="hero-num" aria-hidden="true">{now}</div>
 		<div class="hero-label" aria-hidden="true">day streak</div>
 	</div>
-	<p class="today-status" class:complete={doneToday} role="status">
-		<span aria-hidden="true">{doneToday ? '✓' : '○'}</span>
-		Today · {doneToday ? 'Stretch complete' : 'No stretch logged yet'}
-	</p>
+	<div class="hero-status">
+		<TodayStretchStatus complete={doneToday} />
+	</div>
 	{#if !doneToday && now === 0}
 		<p class="hero-sub">
 			{#if gap.length > 0}
@@ -607,18 +607,8 @@
 		text-transform: uppercase;
 		color: var(--muted);
 	}
-	.today-status {
-		--status-color: var(--pending);
-		display: inline-block;
-		margin: 0.7rem 0 0;
-		padding: 0.3rem 0.75rem;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--status-color) 12%, transparent);
-		color: var(--status-color);
-		font-weight: 700;
-	}
-	.today-status.complete {
-		--status-color: var(--accent);
+	.hero-status {
+		margin-top: 0.7rem;
 	}
 	.hero-sub {
 		margin: 0.5rem 0 0;

@@ -52,6 +52,7 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import Onboarding from '$lib/components/Onboarding.svelte';
 	import RehabCard from '$lib/components/RehabCard.svelte';
+	import TodayStretchStatus from '$lib/components/TodayStretchStatus.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
 	// First run only, decided once so the last step stays open after its routines are added.
@@ -67,7 +68,6 @@
 	}
 
 	const streakNow = $derived(currentStreak(streak));
-	const doneToday = $derived(streak.completedDates.includes(todayKey()));
 	const fixers = $derived(fixersAvailable(streak));
 	const gap = $derived(repairGap(streak));
 	const canRepair = $derived(gap.length > 0 && fixers >= gap.length);
@@ -80,6 +80,8 @@
 	const hasSchedule = $derived(routines.some((r) => (r.schedule?.days.length ?? 0) > 0 || r.frequency?.per === 'week'));
 	/** Ticks each minute so timed slots move from "At 2:00 pm" to "Due 2:00 pm". */
 	let now = $state(new Date());
+	const todayStr = $derived(todayKey(now));
+	const doneToday = $derived(streak.completedDates.includes(todayStr));
 	const todayIndex = $derived(now.getDay());
 	onMount(() => {
 		const timer = setInterval(() => (now = new Date()), 60_000);
@@ -314,7 +316,6 @@
 
 	/* ------------------------- habit nudges ------------------------- */
 
-	const todayStr = $derived(todayKey(now));
 	const habitRoutine = $derived(upNext?.routine ?? routines[0]);
 	let missCardClosed = $state(false);
 	const showMissCard = $derived(!missCardClosed && routines.length > 0 && missedYesterday(streak, routines, todayStr));
@@ -378,6 +379,9 @@
 	<div class="today-heading">
 		<h1 id="today-title">Today</h1>
 		<span class="muted small">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</span>
+	</div>
+	<div class="today-practice">
+		<TodayStretchStatus complete={doneToday} showToday={false} />
 	</div>
 	{#if due.length > 0}
 		<ul class="today-routines" aria-label="Today's outstanding routines">
@@ -455,7 +459,7 @@
 	<a class="home-streak-link" href="/stats">
 		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
 		<strong>{streakNow > 0 ? `${streakNow} day streak` : 'No streak yet'}</strong>
-		<span class="muted small">{doneToday ? '✓ Done today' : `${practised}/30 days active`}</span>
+		<span class="muted small">{practised}/30 days active</span>
 	</a>
 	{#if canRepair}
 		<button class="btn small" onclick={handleRepairStreak}>Fix streak</button>
@@ -843,6 +847,9 @@
 	}
 	.today-heading h1 {
 		font-size: 1.45rem;
+	}
+	.today-practice {
+		margin-bottom: 0.65rem;
 	}
 	.today-routines {
 		padding: 0;
