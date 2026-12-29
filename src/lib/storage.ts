@@ -40,7 +40,7 @@ export const defaultSettings: Settings = {
 	functionChecks: true
 };
 
-export const defaultStreak: StreakState = { completedDates: [], fixersUsed: 0 };
+export const defaultStreak: StreakState = { completedDates: [], repairedDates: [], fixersUsed: 0 };
 
 function loadJSON<T>(key: string, fallback: T): T {
 	try {
@@ -181,7 +181,12 @@ export function saveRehab(plan: RehabPlan | null): void {
 
 export function loadStreak(): StreakState {
 	const stored = loadJSON<Partial<StreakState>>(STREAK_KEY, {});
-	return { ...defaultStreak, ...stored, completedDates: stored.completedDates ?? [] };
+	return {
+		...defaultStreak,
+		...stored,
+		completedDates: stored.completedDates ?? [],
+		repairedDates: stored.repairedDates ?? []
+	};
 }
 export function saveStreak(streak: StreakState): void {
 	saveJSON(STREAK_KEY, streak);

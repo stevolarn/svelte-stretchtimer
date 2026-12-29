@@ -1351,8 +1351,7 @@ export function logSession(entry: Omit<SessionEntry, 'date' | 'at'>, now: Date =
 export function deleteSession(item: { routineId: string; date: string; at: number; older?: boolean; name?: string }): void {
 	const before = {
 		sessions: [...sessions],
-		completions: new Map(routines.map((r) => [r.id, r.completions ? [...r.completions] : undefined])),
-		streak: [...streak.completedDates]
+		completions: new Map(routines.map((r) => [r.id, r.completions ? [...r.completions] : undefined]))
 	};
 	if (!item.older) {
 		const i = sessions.findIndex((x) => x.at === item.at && x.routineId === item.routineId);
@@ -1362,14 +1361,18 @@ export function deleteSession(item: { routineId: string; date: string; at: numbe
 	const ci = r?.completions?.lastIndexOf(item.date) ?? -1;
 	if (r?.completions && ci >= 0) r.completions = r.completions.filter((_, k) => k !== ci);
 	const stillPlayed = sessions.some((x) => x.date === item.date) || routines.some((x) => x.completions?.includes(item.date));
-	if (!stillPlayed) streak.completedDates = streak.completedDates.filter((d) => d !== item.date);
+	const removedStreakDay =
+		!stillPlayed && !streak.repairedDates.includes(item.date) && streak.completedDates.includes(item.date);
+	if (removedStreakDay) streak.completedDates = streak.completedDates.filter((d) => d !== item.date);
 	saveAll();
 	showToast(`Deleted ${item.name ? `“${item.name}”` : 'session'}`, {
 		action: 'Undo',
 		onAction: () => {
 			sessions.splice(0, sessions.length, ...before.sessions);
 			for (const x of routines) if (before.completions.has(x.id)) x.completions = before.completions.get(x.id);
-			streak.completedDates = before.streak;
+			if (removedStreakDay && !streak.completedDates.includes(item.date)) {
+				streak.completedDates = [...streak.completedDates, item.date].sort();
+			}
 			saveAll();
 		}
 	});
@@ -1391,6 +1394,7 @@ export function restoreFromSnapshot(snapshot: StorageSnapshot): void {
 	routines.length = 0;
 	routines.push(...JSON.parse(JSON.stringify(snapshot.routines)));
 	streak.completedDates = [...snapshot.streak.completedDates];
+	streak.repairedDates = [...(snapshot.streak.repairedDates ?? [])];
 	streak.fixersUsed = snapshot.streak.fixersUsed;
 	reconcileRehab();
 	saveAll();
@@ -1439,7 +1443,11 @@ export async function exportBackup(): Promise<string> {
 		function: JSON.parse(JSON.stringify(functionChecks)) as FunctionCheck[],
 		progress: JSON.parse(JSON.stringify(progressChecks)) as ProgressCheck[],
 		...(rehab.plan && { rehab: JSON.parse(JSON.stringify(rehab.plan)) as RehabPlan }),
-		streak: { completedDates: [...streak.completedDates], fixersUsed: streak.fixersUsed }
+		streak: {
+			completedDates: [...streak.completedDates],
+			repairedDates: [...streak.repairedDates],
+			fixersUsed: streak.fixersUsed
+		}
 	};
 	return JSON.stringify(backup, null, 2);
 }
@@ -1722,11 +1730,17 @@ function mergeCompletions(local: string[], backup: string[]): string[] {
 function importStreak(value: unknown): number {
 	if (!isRecord(value) || !Array.isArray(value.completedDates)) return 0;
 	const have = new Set(streak.completedDates);
-	const fresh = [...new Set(value.completedDates.filter((d): d is string => validDay(d) && !have.has(d)))];
+	const backedUpDays = new Set(value.completedDates.filter(validDay));
+	const fresh = [...backedUpDays].filter((d) => !have.has(d));
 	if (fresh.length) streak.completedDates = [...streak.completedDates, ...fresh].sort();
-	if (typeof value.fixersUsed === 'number' && Number.isInteger(value.fixersUsed) && value.fixersUsed > streak.fixersUsed) {
-		streak.fixersUsed = Math.min(value.fixersUsed, 1000);
+	if (Array.isArray(value.repairedDates)) {
+		const repairs = value.repairedDates.filter((d): d is string => typeof d === 'string' && backedUpDays.has(d));
+		streak.repairedDates = [...new Set([...streak.repairedDates, ...repairs])].sort();
 	}
+	const spent = typeof value.fixersUsed === 'number' && Number.isInteger(value.fixersUsed)
+		? Math.min(value.fixersUsed, 1000)
+		: 0;
+	streak.fixersUsed = Math.max(streak.fixersUsed, spent, streak.repairedDates.length);
 	return fresh.length;
 }
 
@@ -1941,12 +1955,8 @@ export function applyFixer(): boolean {
 	const available = fixersAvailable(streak);
 	if (available < gap.length) return false;
 
-	for (const date of gap) {
-		if (!streak.completedDates.includes(date)) {
-			streak.completedDates.push(date);
-		}
-	}
-	streak.completedDates.sort();
+	streak.completedDates = [...streak.completedDates, ...gap].sort();
+	streak.repairedDates = [...streak.repairedDates, ...gap].sort();
 	streak.fixersUsed += gap.length;
 	saveAll();
 	return true;
@@ -1955,6 +1965,7 @@ export function applyFixer(): boolean {
 /** Clear all streak history, resetting completed days and fixers. */
 export function clearStreakHistory(): void {
 	streak.completedDates = [];
+	streak.repairedDates = [];
 	streak.fixersUsed = 0;
 	saveAll();
 }
@@ -1970,6 +1981,7 @@ export function simulateStreak(days = 7): void {
 	}
 	list.sort();
 	streak.completedDates = list;
+	streak.repairedDates = [];
 	streak.fixersUsed = 0;
 	saveAll();
 }
@@ -1984,13 +1996,14 @@ export function simulateBrokenStreak(): void {
 	}
 	list.sort();
 	streak.completedDates = list;
+	streak.repairedDates = [];
 	streak.fixersUsed = 0;
 	saveAll();
 }
 
 /** Grant a streak fixer for testing. */
 export function addTestFixer(): void {
-	if (streak.fixersUsed > 0) {
+	if (streak.fixersUsed > streak.repairedDates.length) {
 		streak.fixersUsed -= 1;
 	} else {
 		// Add dummy historical dates to pass the 7-day multiplier

@@ -113,6 +113,7 @@
 	/** Six full weeks ending with the current one, Monday first. */
 	const calendar = $derived.by(() => {
 		const done = new Set(streak.completedDates);
+		const repaired = new Set(streak.repairedDates);
 		const missed = new Set(gap);
 		const start = addDays(today, -dayOfWeek(today) - (WEEKS - 1) * 7);
 		return Array.from({ length: WEEKS * 7 }, (_, i) => {
@@ -120,7 +121,8 @@
 			return {
 				key,
 				day: Number(key.slice(8)),
-				done: done.has(key),
+				done: done.has(key) && !repaired.has(key),
+				repaired: repaired.has(key),
 				missed: missed.has(key),
 				isToday: key === today,
 				future: key > today
@@ -229,20 +231,23 @@
 
 <section class="card">
 	<h2 class="cal-title">Last {WEEKS} weeks</h2>
-	<div class="calendar" role="list" aria-label="Days you stretched">
+	<div class="calendar" role="list" aria-label="Streak history">
 		{#each weekdays as w, i (i)}
 			<span class="cal-head" aria-hidden="true" role="presentation">{w}</span>
 		{/each}
 		{#each calendar as d (d.key)}
+			{@const status = d.repaired ? 'repaired with a reserve day' : d.done ? 'stretched' : d.isToday ? 'no stretch logged yet' : d.missed ? 'missed' : ''}
+			{@const label = status ? `${formatDay(d.key)}, ${status}` : formatDay(d.key)}
 			<span
 				class="cal-day"
 				class:done={d.done}
+				class:repaired={d.repaired}
 				class:missed={d.missed}
 				class:today={d.isToday}
 				class:future={d.future}
-				title={formatDay(d.key)}
+				title={label}
 				aria-current={d.isToday ? 'date' : undefined}
-				aria-label={`${formatDay(d.key)}${d.done ? ', stretched' : d.isToday ? ', no stretch logged yet' : d.missed ? ', missed' : ''}`}
+				aria-label={label}
 				role="listitem"
 			>
 				{d.day}
@@ -251,9 +256,13 @@
 	</div>
 	<div class="legend muted small">
 		<span><i class="sw done"></i>Stretched</span>
+		{#if calendar.some((d) => d.repaired)}<span><i class="sw repaired"></i>Repaired</span>{/if}
 		{#if gap.length > 0}<span><i class="sw missed"></i>Missed</span>{/if}
 		<span><i class="sw today"></i>Today</span>
 	</div>
+	{#if streak.fixersUsed > streak.repairedDates.length}
+		<p class="calendar-note muted small">Older repairs without a saved date still appear as stretched.</p>
+	{/if}
 </section>
 
 <section class="card">
@@ -807,6 +816,12 @@
 		color: var(--on-accent);
 		font-weight: 700;
 	}
+	.cal-day.repaired {
+		border: 2px dashed var(--pending);
+		background: color-mix(in srgb, var(--pending) 12%, var(--surface));
+		color: var(--text);
+		font-weight: 700;
+	}
 	.cal-day.missed {
 		background: var(--surface-2);
 		box-shadow: inset 0 0 0 1.5px var(--muted);
@@ -845,11 +860,19 @@
 	.sw.done {
 		background: var(--accent);
 	}
+	.sw.repaired {
+		border: 1.5px dashed var(--pending);
+		background: color-mix(in srgb, var(--pending) 12%, var(--surface));
+	}
 	.sw.missed {
 		box-shadow: inset 0 0 0 1.5px var(--muted);
 	}
 	.sw.today {
 		box-shadow: inset 0 0 0 1.5px var(--text);
+	}
+	.calendar-note {
+		margin: 0.5rem 0 0;
+		text-align: center;
 	}
 	.pain-head {
 		align-items: baseline;

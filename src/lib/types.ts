@@ -413,8 +413,10 @@ export interface StorageSnapshot {
 }
 
 export interface StreakState {
-	/** completed routine days as 'YYYY-MM-DD', sorted ascending */
+	/** Days that count toward the streak, including repairs, as 'YYYY-MM-DD', sorted ascending. */
 	completedDates: string[];
+	/** Dates filled in with a reserve day, sorted ascending. */
+	repairedDates: string[];
 	/** streak fixers already spent on repairs */
 	fixersUsed: number;
 }
